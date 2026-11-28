@@ -46,8 +46,9 @@ final class ApiRequestMatcher implements RequestMatcherInterface
     public function matches(Request $request): bool
     {
         $request->attributes->remove(self::MODE_ATTRIBUTE);
-        // repository management web service (SysController): authenticated by the sys_api_key
-        if (str_starts_with($request->getPathInfo(), '/sys/')) {
+        // repository management web service (SysController): authenticated by the sys_api_key. The path is
+        // the one the router matches (decoded), like every other check of the matcher (KeyAuthScope::path).
+        if (str_starts_with(KeyAuthScope::path($request), '/sys/')) {
             return false;
         }
         if (KeyAuthScope::isApiRequest($request)) {

@@ -49,6 +49,23 @@ final class WikiFinder
         return $page;
     }
 
+    /**
+     * An existing page to change (protect, delete, delete a version, attach files) through the URL of this wiki.
+     * A page found by an old title that moved to another wiki is a 404: Redmine's find_existing_page
+     * (wiki_controller.rb) sends to the present URL of the page instead of acting, so that the permissions of its
+     * own project are checked there, and that URL does not take these requests.
+     */
+    public function pageToChange(Wiki $wiki, string $title): WikiPage
+    {
+        return $this->ofThisWiki($wiki, $this->page($wiki, $title));
+    }
+
+    /** The page to save, or a new one (WikiController#update), never one that moved to another wiki (404) */
+    public function pageOrNewToChange(Wiki $wiki, string $title): WikiPage
+    {
+        return $this->ofThisWiki($wiki, $this->wikis->findOrNewPage($wiki, $title));
+    }
+
     public function content(WikiPage $page): WikiContent
     {
         return $page->content ?? throw new NotFoundHttpException();
@@ -77,5 +94,14 @@ final class WikiFinder
         }
 
         return ['project_id' => $project->identifier, 'id' => $page->title] + $extra;
+    }
+
+    private function ofThisWiki(Wiki $wiki, WikiPage $page): WikiPage
+    {
+        if ($this->wikis->pageFoundWithRedirect() && $page->wiki->id !== $wiki->id) {
+            throw new NotFoundHttpException();
+        }
+
+        return $page;
     }
 }

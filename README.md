@@ -22,7 +22,8 @@ git clone --depth 1 https://github.com/redmine/redmine reference/redmine
 ```
 composer install
 # set DATABASE_URL in .env.local
-bin/console symine:install --lang=en          # creates the schema, admin/admin (must change password) and default data
+bin/console symine:install --lang=en          # creates the schema, the default data and the "admin" account:
+                                               # its random password is printed once (to be changed at first login)
 php -S 127.0.0.1:8000 -t public                # or any PHP-FPM setup; see docker-compose.yml
 ```
 
@@ -47,20 +48,42 @@ because docker compose also reads the application's `.env` file:
 
 | Variable | Default |
 |---|---|
-| `SYMINE_HTTP_PORT` | `8080` (published port of Caddy) |
-| `SYMINE_APP_SECRET` | `change-me` (**set your own**) |
+| `SYMINE_APP_SECRET` | none: **required** (`openssl rand -hex 32`). Compose stops without it, and the application answers every request with an error 500 while it is empty or one of the published values (`change-me`, the `.env` one) |
+| `SYMINE_SITE_ADDRESS` | `:80`: plain HTTP for any host name. A domain name (`symine.example.com`) turns on Caddy's automatic HTTPS |
+| `SYMINE_HTTP_PORT` | `8080` (published port of Caddy's HTTP, `80` with HTTPS: certificate challenges and redirect to HTTPS) |
+| `SYMINE_HTTPS_PORT` | `8443` (published port of Caddy's HTTPS, TCP and UDP; `443` with HTTPS) |
+| `SYMINE_DEFAULT_URI` | `http://localhost:8080` (URL used in e-mails and console commands; `https://symine.example.com` with HTTPS) |
+| `SYMINE_TRUSTED_PROXIES` | empty. IPs or CIDRs (comma separated, or `private_ranges`) of a load balancer or reverse proxy in front of Caddy, whose `X-Forwarded-For`/`-Proto`/`-Port` headers are believed |
 | `SYMINE_DATABASE_URL` | the `db` service: `postgresql://symine:symine@db:5432/symine?serverVersion=16&charset=utf8` |
-| `SYMINE_DEFAULT_URI` | `http://localhost:8080` (URL used in e-mails and console commands) |
 | `SYMINE_MAILER_DSN` | `null://null`, e.g. `smtp://user:pass@smtp.example.net:587` |
+| `SYMINE_SCM_GIT_PATH_REGEXP` | `/srv/repositories/%project%(\.git)?`: `%project%` is the identifier of the project, so a project manager can only add the repository of their own project |
+| `SYMINE_WEBHOOK_BLOCKLIST`, `SYMINE_WEBHOOK_ALLOWLIST` | empty. Webhooks are refused for loopback, private, link-local, shared (100.64/10) and multicast addresses; the blocklist (IPs/CIDRs, hosts, `*.domains`) refuses more, the allowlist (IPs/CIDRs) lets internal targets through on purpose |
 | `SYMINE_REDMINE_DATABASE_URL` | source of `symine:migrate-from-redmine` |
 
-Fresh install:
+Fresh install (plain HTTP on http://localhost:8080):
 ```
-export SYMINE_HTTP_PORT=8080 SYMINE_APP_SECRET=$(openssl rand -hex 16)
+export SYMINE_APP_SECRET=$(openssl rand -hex 32)   # keep it: the same value is needed at every start
 docker compose -f docker-compose.yml up -d --build
 docker compose -f docker-compose.yml exec symine bin/console symine:install --lang=en
-# open http://localhost:8080 and log in as admin/admin (you are asked to change the password)
+# the command prints the password of the "admin" account once: log in with it at http://localhost:8080,
+# you are asked to choose a new one
 ```
+`symine:install --admin-password=...` sets the password instead (scripted installs). There is no `admin`/`admin`
+account as in Redmine, so whoever reaches a fresh install first cannot take over the administrator account.
+
+HTTPS, with a domain name pointing to the server and ports 80 and 443 reachable from the Internet:
+```
+export SYMINE_SITE_ADDRESS=symine.example.com SYMINE_HTTP_PORT=80 SYMINE_HTTPS_PORT=443 \
+       SYMINE_DEFAULT_URI=https://symine.example.com
+docker compose -f docker-compose.yml up -d
+```
+Caddy gets and renews the certificate (kept in the `caddy_data` volume) and redirects HTTP to HTTPS; PHP sees the
+requests as secure, so the session and autologin cookies are `Secure` and responses carry
+`Strict-Transport-Security`. Behind a load balancer that terminates TLS, keep `SYMINE_SITE_ADDRESS=:80` and set
+`SYMINE_TRUSTED_PROXIES` to the addresses the load balancer connects from (it must send `X-Forwarded-Proto`):
+Symfony then takes the scheme and the client IP from its headers. Every response also carries Rails' default
+`X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
+
 Attachments are stored in the `files` volume (`/srv/symine/var/files`), the database in the `db` volume.
 
 Performance of the stack:
@@ -150,7 +173,8 @@ Optional features are plugins in `plugins/`: Symfony bundles using Symine's port
 - **Text formatting:** Textile is rendered by a PHP Textile parser with Redmine's rules on top, not by a port of Redmine's RedCloth3, so some edge cases differ (image alignment, the language of `@|lang|code@`). PDF thumbnails and pandoc previews of attachments are not available.
 - **Login:** failed logins are throttled (10 attempts per 5 minutes), which Redmine does not do.
 - **Project deletion** runs in the request instead of a background job.
-- **Repositories:** need `SYMINE_SCM_<NAME>_PATH_REGEXP` to be set before an SCM can be used (like Redmine 7's `scm_*_path_regexp`).
+- **Repositories:** need `SYMINE_SCM_<NAME>_PATH_REGEXP` to be set before an SCM can be used (like Redmine 7's `scm_*_path_regexp`, `%project%` included). Paths with a `.` or `..` segment are always refused.
+- **Deployment defaults:** `symine:install` gives the administrator a random password instead of `admin`; webhooks to private networks are refused unless `SYMINE_WEBHOOK_ALLOWLIST` allows them (Redmine refuses only loopback and link-local addresses); the repository web service (`/sys`) refuses every request while its key is blank; `_method` can only ask for PUT, PATCH or DELETE; the `key`, `token` and `password` parameters are filtered out of the logs.
 
 ## License
 GPL-2.0-or-later, like Redmine. Symine is a port of Redmine, © 2006- Jean-Philippe Lang, and ships Redmine's stylesheets, icons, JavaScript and translations.

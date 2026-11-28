@@ -8,6 +8,6 @@
   {% include 'timelog/_form.html.twig' %}
   <input type="submit" name="commit" value="{{ l('button_create') }}" data-disable-with="{{ l('button_create') }}" />
   <input type="submit" name="continue" value="{{ l('button_create_and_continue') }}" data-disable-with="{{ l('button_create_and_continue') }}" />
-  <a href="{{ back_url ?: (project ? path('project_time_entries', {project_id: project.identifier}) : path('time_entries_index')) }}">{{ l('button_cancel') }}</a>
+  <a href="{{ validate_back_url(back_url) ?: (project ? path('project_time_entries', {project_id: project.identifier}) : path('time_entries_index')) }}">{{ l('button_cancel') }}</a>
 </form>
 {% endblock %}

@@ -45,12 +45,18 @@ final class TextFormatter implements ResetInterface
     /** ApplicationHelper::MACROS_RE: 1 escape, 2 macro, 3 name, 5 arguments, 6 block of text */
     private const string MACROS_RE = '/(!)?(\{\{(\w+)(\(([^\n\r]*?)\))?([\n\r].*?[\n\r])?\}\})/su';
 
-    private const string HEADING_RE = '#(<h(\d)( [^>]+)?>(.+?)</h(\d)>)#is';
+    /**
+     * The attributes of a tag. The sanitized HTML has no ">" in its attribute values (HtmlSerializer escapes them),
+     * quoted values are skipped as a whole all the same: a ">" in one is never the end of the tag.
+     */
+    private const string TAG_ATTRIBUTES = '(?:[^>"]|"[^"]*")';
+
+    private const string HEADING_RE = '#(<h(\d)( '.self::TAG_ATTRIBUTES.'+)?>(.+?)</h(\d)>)#is';
 
     /** ApplicationHelper::LINKS_RE; tags (and whole links) are skipped so that nothing is replaced inside them */
     private const string LINKS_RE = '~
-        <a(?:\s[^>]*)?>(?s:.*?)</a>(*SKIP)(*F)|
-        <[^>]*>(*SKIP)(*F)|
+        <a(?:\s'.self::TAG_ATTRIBUTES.'*)?>(?s:.*?)</a>(*SKIP)(*F)|
+        <'.self::TAG_ATTRIBUTES.'*>(*SKIP)(*F)|
         (?<leading>[\s(,\-\[]|(?<=>)|^)
         (?<esc>!)?
         (?<project_prefix>(?<project_identifier>[a-z0-9\-_]+):)?
@@ -870,7 +876,7 @@ final class TextFormatter implements ResetInterface
         $pos = 0;
         $length = \strlen($html);
         while ($pos < $length) {
-            if (preg_match('~<(/)?(pre|code)(?=[\s>/])[^>]*>~i', $html, $m, \PREG_OFFSET_CAPTURE, $pos)) {
+            if (preg_match('~<(/)?(pre|code)(?=[\s>/])'.self::TAG_ATTRIBUTES.'*>~i', $html, $m, \PREG_OFFSET_CAPTURE, $pos)) {
                 $text = substr($html, $pos, $m[0][1] - $pos);
                 $fullTag = $m[0][0];
                 $closing = '' !== $m[1][0];
@@ -912,13 +918,17 @@ final class TextFormatter implements ResetInterface
 
     /**
      * parse_wiki_links: [[mypage]], [[mypage|mytext]], [[#anchor]], [[project:]], [[project:mypage|mytext]].
+     *
+     * The text of the link is HTML (title.html_safe): text and whole tags only, so that it never ends inside a tag
+     * ("[[a|<span title="]]">" would put the end of the link in an attribute and the rest of the tag in the page).
      */
     private function parseWikiLinks(string $text, RenderContext $ctx): string
     {
         if (!str_contains($text, '[[')) {
             return $text;
         }
-        $pattern = '~<[^>]*>(*SKIP)(*F)|(!)?(\[\[([^\n|<>]+?)(\|([^\n|]+?))?\]\])~u';
+        $tag = '<'.self::TAG_ATTRIBUTES.'*>';
+        $pattern = '~'.$tag.'(*SKIP)(*F)|(!)?(\[\[([^\n|<>]+?)(\|((?:[^\n|<]|<(?:[^\n|>"]|"[^\n|"]*")*>)+?))?\]\])~u';
         $this->prefetchWikiPages($text, $pattern, $ctx);
 
         return preg_replace_callback($pattern, function (array $m) use ($ctx): string {

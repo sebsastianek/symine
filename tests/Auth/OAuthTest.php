@@ -439,6 +439,51 @@ final class OAuthTest extends AuthWebTestCase
         self::assertSame(403, $this->bearer('GET', '/users.json', $t['access_token']));
     }
 
+    /**
+     * The API key is not limited to the token scopes (nor stripped of the admin flag): an OAuth client never
+     * gets it, and never makes one be created (my/account.api.rsb, users/show.api.rsb). With the admin scope,
+     * an administrator sees keys like with any other credentials.
+     */
+    public function testApiKeyIsNotDisclosedToOauthClients(): void
+    {
+        [, $uid, $secret] = $this->createApp(['view_issues', 'admin']);
+        $code = $this->authorize($uid, 'jsmith', ['scope' => 'view_project view_issues']);
+        $t = $this->tokenRequest(['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => self::CB, 'code_verifier' => self::VERIFIER, 'client_id' => $uid, 'client_secret' => $secret]);
+        foreach (['/my/account.json', '/users/current.json', '/users/5.json'] as $url) {
+            self::assertSame(200, $this->bearer('GET', $url, $t['access_token']), $url);
+            $user = json_decode($this->content(), true)['user'];
+            self::assertSame('jsmith', $user['login']);
+            self::assertArrayNotHasKey('api_key', $user, $url);
+        }
+        self::assertSame(200, $this->bearer('GET', '/my/account.xml', $t['access_token']));
+        self::assertStringNotContainsString('<api_key>', $this->content());
+        // the API key page (show/reset) does not accept API authentication at all
+        $this->client->getCookieJar()->clear();
+        self::assertSame(302, $this->bearer('GET', '/my/api_key', $t['access_token']));
+        self::assertStringContainsString('/login', $this->location());
+        self::assertSame(401, $this->bearer('GET', '/my/api_key?format=json', $t['access_token']));
+        self::assertNotSame(200, $this->bearer('POST', '/my/api_key.json', $t['access_token']));
+        self::assertSame('3de6a93a7c5f8921fa98e0fecd9ae25695aa7536', $this->sql("SELECT value FROM tokens WHERE user_id = 5 AND action = 'api'"));
+        // dlopper has no API key: none is created for the OAuth client
+        $code = $this->authorize($uid, 'dlopper', ['scope' => 'view_project']);
+        $t = $this->tokenRequest(['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => self::CB, 'code_verifier' => self::VERIFIER, 'client_id' => $uid, 'client_secret' => $secret]);
+        self::assertSame(200, $this->bearer('GET', '/my/account.json', $t['access_token']));
+        self::assertArrayNotHasKey('api_key', json_decode($this->content(), true)['user']);
+        self::assertSame(0, (int) $this->sql("SELECT COUNT(*) FROM tokens WHERE user_id = 6 AND action = 'api'"));
+        // an administrator without the admin scope does not see his key either
+        $code = $this->authorize($uid, 'admin', ['scope' => 'view_project']);
+        $t = $this->tokenRequest(['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => self::CB, 'code_verifier' => self::VERIFIER, 'client_id' => $uid, 'client_secret' => $secret]);
+        self::assertSame(200, $this->bearer('GET', '/users/current.json', $t['access_token']));
+        self::assertArrayNotHasKey('api_key', json_decode($this->content(), true)['user']);
+        // with the admin scope: User.current.admin? (users/show.api.rsb)
+        $code = $this->authorize($uid, 'admin', ['scope' => 'view_project admin']);
+        $t = $this->tokenRequest(['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => self::CB, 'code_verifier' => self::VERIFIER, 'client_id' => $uid, 'client_secret' => $secret]);
+        self::assertSame(200, $this->bearer('GET', '/users/5.json', $t['access_token']));
+        self::assertSame('3de6a93a7c5f8921fa98e0fecd9ae25695aa7536', json_decode($this->content(), true)['user']['api_key'] ?? null);
+        self::assertSame(200, $this->bearer('GET', '/my/account.json', $t['access_token']));
+        self::assertArrayNotHasKey('api_key', json_decode($this->content(), true)['user']);
+    }
+
     // --- Authorized applications -----------------------------------------------------------------
 
     public function testAuthorizedApplications(): void

@@ -6,6 +6,7 @@ namespace App\Api;
 
 use App\Entity\User;
 use App\Entity\UserCustomField;
+use App\Security\Authorization;
 use App\Service\AccountService;
 use App\Service\CustomFieldService;
 
@@ -15,6 +16,7 @@ final class MyAccountApiPresenter
     public function __construct(
         private readonly AccountService $accounts,
         private readonly CustomFieldService $customFields,
+        private readonly Authorization $auth,
     ) {
     }
 
@@ -30,8 +32,12 @@ final class MyAccountApiPresenter
             'mail' => $user->getMail(),
             'created_on' => ApiRenderer::time($user->createdOn),
             'last_login_on' => ApiRenderer::time($user->lastLoginOn),
-            'api_key' => $this->accounts->apiKey($user),
         ];
+        // api_key unless User.current.authorized_by_oauth? (my/account.api.rsb): the key is not limited to the
+        // token scopes, so an OAuth client never gets it (nor makes one be created)
+        if (null === $this->auth->oauthScope()) {
+            $data['api_key'] = $this->accounts->apiKey($user);
+        }
         $visible = array_values(array_filter($this->customFields->fieldsOf(UserCustomField::class), static fn ($f) => $f->visible || $user->admin));
         if ([] !== $visible) {
             $cfValues = $this->customFields->values('Principal', $user->id);

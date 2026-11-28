@@ -7,6 +7,7 @@ namespace App\Service\Content\Attachments;
 use App\Api\ApiRenderer;
 use App\Entity\Attachment;
 use App\I18n\Localizer;
+use App\Security\BackUrlValidator;
 use App\Service\AttachmentService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -82,7 +83,7 @@ final class AttachmentForm
             'container_link' => $this->containers->link($atts[0]),
             'project' => $this->containers->projectOf($atts[0]),
             'errors' => $errors,
-            'back_url' => $request->query->get('back_url') ?? $request->request->get('back_url') ?? $this->containers->url($atts[0]),
+            'back_url' => BackUrlValidator::param($request) ?? $this->containers->url($atts[0]),
             'main_menu_selected' => $this->containers->menuItem($atts[0]),
         ];
     }

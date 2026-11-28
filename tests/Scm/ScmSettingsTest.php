@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Scm;
 
+use App\Service\Scm\ScmConfiguration;
+
 /** SCM availability (scm_xxx_command / scm_xxx_path_regexp), settings, admin info, repository form and URL forms */
 final class ScmSettingsTest extends ScmWebTestCase
 {
@@ -25,6 +27,32 @@ final class ScmSettingsTest extends ScmWebTestCase
         $this->get('/projects/ecommerce/settings/repositories');
         self::assertStringNotContainsString('/projects/ecommerce/repositories/new', (string) $this->client->getResponse()->getContent());
         self::assertStringContainsString('/repositories/'.$repo->id.'/edit', (string) $this->client->getResponse()->getContent());
+    }
+
+    /**
+     * validate_repository_path: %project% is the escaped identifier of the project; a path with a "." or ".."
+     * segment is refused whatever the regexp, so "/srv/repositories/.+" cannot reach another project's repository.
+     */
+    public function testPathRegexpProjectPlaceholderAndDotSegments(): void
+    {
+        $this->login('admin');
+        foreach (['/srv/repositories/../etc', '/srv/repositories/other/./x', '/srv/repositories/%2e%2e/etc', '/srv/repositories/..', 'C:\\repos\\..\\other'] as $path) {
+            self::assertSame(422, $this->submit('/projects/ecommerce/repositories', ['repository_scm' => 'Filesystem', 'repository' => ['identifier' => 'dots', 'url' => $path]]), $path);
+            self::assertStringContainsString('Root directory is invalid', $this->html(), $path);
+        }
+        $config = static::getContainer()->get(ScmConfiguration::class);
+        $_SERVER['SYMINE_SCM_FILESYSTEM_PATH_REGEXP'] = '/srv/repositories/%project%(\.git)?';
+        self::assertTrue($config->pathAllowed('Filesystem', '/srv/repositories/ecommerce', 'ecommerce'));
+        self::assertTrue($config->pathAllowed('Filesystem', '/srv/repositories/ecommerce.git', 'ecommerce'));
+        self::assertFalse($config->pathAllowed('Filesystem', '/srv/repositories/ecommerceXgit', 'ecommerce'));
+        self::assertFalse($config->pathAllowed('Filesystem', '/srv/repositories/onlinestore', 'ecommerce'));
+        self::assertFalse($config->pathAllowed('Filesystem', '/srv/repositories/ecommerce/../onlinestore', 'ecommerce'));
+        self::assertTrue($config->pathAllowed('Filesystem', '/srv/repositories/my-proj', 'my-proj'));
+        self::assertFalse($config->pathAllowed('Filesystem', '/srv/repositories/my-proj', 'my.proj'), 'the identifier is escaped');
+        self::assertSame(422, $this->submit('/projects/ecommerce/repositories', ['repository_scm' => 'Filesystem', 'repository' => ['identifier' => 'other', 'url' => '/srv/repositories/onlinestore']]));
+        self::assertStringContainsString('Root directory is invalid', $this->html());
+        self::assertFalse(ScmConfiguration::hasDotSegment('/srv/repositories/ecommerce.git'));
+        self::assertFalse(ScmConfiguration::hasDotSegment('file:///svn/a..b/.hidden'));
     }
 
     public function testAdminSettingsAndInfo(): void

@@ -11,6 +11,7 @@ use App\Plugin\Hook\Hooks;
 use App\Security\AccessGuard;
 use App\Security\ApiRequestMatcher;
 use App\Security\Authorization;
+use App\Security\BackUrlValidator;
 use App\Security\CurrentUser;
 use App\Service\ProjectService;
 use App\Service\Settings;
@@ -142,15 +143,16 @@ abstract class AbstractController extends BaseController
         return null !== $request && ApiRequestMatcher::isApiRequest($request);
     }
 
-    /** Redirects to back_url when it is a local URL (Redmine's redirect_back_or_default) */
+    /** Redirects to back_url when BackUrlValidator accepts it (Redmine's redirect_back_or_default) */
     protected function redirectBackOr(Request $request, string $default): Response
     {
-        $back = (string) ($request->request->get('back_url') ?? $request->query->get('back_url') ?? '');
-        if ('' !== $back && str_starts_with($back, '/') && !str_starts_with($back, '//')) {
-            return $this->redirect($back);
-        }
+        return $this->redirect(BackUrlValidator::param($request) ?? $default);
+    }
 
-        return $this->redirect($default);
+    /** The referer when BackUrlValidator accepts it (where redirect_to_referer_or goes back to), null otherwise */
+    protected function localReferer(Request $request): ?string
+    {
+        return BackUrlValidator::referer($request);
     }
 
     /** @param list<string> $errors */

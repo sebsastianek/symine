@@ -1,4 +1,20 @@
-:80 {
+{
+    servers {
+        # PHP gets the address of the peer that connected to Caddy (a load balancer, or the browser) as
+        # REMOTE_ADDR, and Symfony believes the X-Forwarded-For/-Proto/-Port headers only when that peer is one
+        # of SYMINE_TRUSTED_PROXIES (config/packages/framework.yaml, nobody by default). Caddy therefore passes
+        # these headers on as they come instead of replacing them with its own view, which would hide the client
+        # and the HTTPS of a TLS-terminating load balancer. Nothing in this file depends on the client address.
+        trusted_proxies static 0.0.0.0/0 ::/0
+    }
+}
+
+# Site address, from SYMINE_SITE_ADDRESS (docker-compose.yml). The default, ":80", serves plain HTTP for any
+# host name: local use (http://localhost:8080), or behind a load balancer that terminates TLS. A domain name,
+# e.g. "symine.example.com", turns on Caddy's automatic HTTPS: certificate from Let's Encrypt (ports 80 and 443
+# reachable from the Internet), redirect of HTTP to HTTPS, certificates kept in the caddy_data volume (/data).
+# Over HTTPS, php_fastcgi sets HTTPS=on, so Symfony sees a secure request: Secure cookies, HSTS header.
+{$SYMINE_SITE_ADDRESS::80} {
     root * /srv/symine/public
     encode zstd gzip
 

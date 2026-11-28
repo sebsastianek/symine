@@ -150,8 +150,8 @@ final class BoardView
             'issue' => $issue,
             'column' => $columnId,
             'moves' => $moves,
-            // a card that can go nowhere else can still be reordered in its column
-            'movable' => $user->isLogged() && [] !== $moves,
+            // a card that can go nowhere else can still be reordered in its column, by those who may set the order
+            'movable' => $user->isLogged() && ([] !== array_filter($moves) || ('manual' === $board->option('sort') && $this->rules->mayReorder($board, $issue, $user))),
             'badges' => $badges,
             'due_soon' => null !== $issue->dueDate && !$issue->isClosed() && !$issue->isOverdue() && $issue->dueDate <= new \DateTimeImmutable('today +2 days'),
             'lane' => $laneKey,

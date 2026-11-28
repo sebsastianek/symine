@@ -140,6 +140,10 @@ final class PrincipalApi
         $d['passwd_changed_on'] = ApiRenderer::time($u->passwdChangedOn);
         if ($current->admin || $self) {
             $d['twofa_scheme'] = $u->twofaScheme;
+        }
+        // User.current.admin? || (User.current == @user && !User.current.authorized_by_oauth?): an OAuth client
+        // only sees keys with the admin scope (its admin flag is cleared otherwise, see ApiKeyAuthenticator)
+        if ($current->admin || ($self && null === $this->auth->oauthScope($current))) {
             $d['api_key'] = $this->apiKey($u);
         }
         if ($current->admin) {

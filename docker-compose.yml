@@ -1,22 +1,33 @@
 # Symine production-like stack: PHP 8.5 FPM + Caddy + PostgreSQL 16
-#   SYMINE_HTTP_PORT=8080 SYMINE_APP_SECRET=$(openssl rand -hex 16) docker compose -f docker-compose.yml up -d --build
-#   docker compose -f docker-compose.yml exec symine bin/console symine:install
-# (see README.md, "Deployment"). Variables are prefixed with SYMINE_ because docker compose also reads the
-# project's .env file (the development defaults of the Symfony app) for ${...} interpolation.
+#   export SYMINE_APP_SECRET=$(openssl rand -hex 32)
+#   docker compose -f docker-compose.yml up -d --build
+#   docker compose -f docker-compose.yml exec symine bin/console symine:install   # prints the admin password
+# Plain HTTP on http://localhost:8080 by default; SYMINE_SITE_ADDRESS=<domain> SYMINE_HTTP_PORT=80
+# SYMINE_HTTPS_PORT=443 for automatic HTTPS (see README.md, "Deployment"). Variables are prefixed with SYMINE_
+# because docker compose also reads the project's .env file (the development defaults of the Symfony app) for
+# ${...} interpolation.
 services:
   symine:
     build: { context: ., dockerfile: docker/Dockerfile }
     environment:
       APP_ENV: prod
-      APP_SECRET: ${SYMINE_APP_SECRET:-change-me}
+      # required: signs the sessions' CSRF tokens and the autologin cookies (the app refuses a published default)
+      APP_SECRET: "${SYMINE_APP_SECRET:?set SYMINE_APP_SECRET to a random string, e.g. the output of openssl rand -hex 32}"
       DATABASE_URL: ${SYMINE_DATABASE_URL:-postgresql://symine:symine@db:5432/symine?serverVersion=16&charset=utf8}
       DEFAULT_URI: ${SYMINE_DEFAULT_URI:-http://localhost:8080}
       MAILER_DSN: ${SYMINE_MAILER_DSN:-null://null}
       SYMINE_FILES_PATH: /srv/symine/var/files
+      # Load balancer / reverse proxy terminating TLS in front of Caddy: its IPs or CIDRs, comma separated
+      # (or private_ranges), whose X-Forwarded-For/-Proto/-Port are believed. Empty: none.
+      SYMINE_TRUSTED_PROXIES: ${SYMINE_TRUSTED_PROXIES:-}
       # Source for `bin/console symine:migrate-from-redmine`
       REDMINE_DATABASE_URL: ${SYMINE_REDMINE_DATABASE_URL:-}
-      # Allowed repository paths per SCM (required to enable an SCM, like Redmine 7's scm_*_path_regexp)
-      SYMINE_SCM_GIT_PATH_REGEXP: ${SYMINE_SCM_GIT_PATH_REGEXP:-/srv/repositories/.+}
+      # Allowed repository paths per SCM (required to enable an SCM, like Redmine 7's scm_*_path_regexp);
+      # %project% is the identifier of the project: one repository per project, /srv/repositories/<identifier>[.git]
+      SYMINE_SCM_GIT_PATH_REGEXP: '${SYMINE_SCM_GIT_PATH_REGEXP:-/srv/repositories/%project%(\.git)?}'
+      # Webhook targets (private networks are refused): extra blocked hosts/networks, internal networks allowed
+      SYMINE_WEBHOOK_BLOCKLIST: ${SYMINE_WEBHOOK_BLOCKLIST:-}
+      SYMINE_WEBHOOK_ALLOWLIST: ${SYMINE_WEBHOOK_ALLOWLIST:-}
     volumes:
       - files:/srv/symine/var/files
     depends_on:
@@ -24,10 +35,19 @@ services:
     restart: unless-stopped
   web:
     image: caddy:2
-    ports: ["${SYMINE_HTTP_PORT:-8080}:80"]
+    environment:
+      # ":80" (default): plain HTTP. A domain name (symine.example.com): automatic HTTPS on 443, HTTP redirected
+      SYMINE_SITE_ADDRESS: "${SYMINE_SITE_ADDRESS:-:80}"
+    ports:
+      - "${SYMINE_HTTP_PORT:-8080}:80"
+      - "${SYMINE_HTTPS_PORT:-8443}:443"
+      - "${SYMINE_HTTPS_PORT:-8443}:443/udp" # HTTP/3
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./public:/srv/symine/public:ro
+      # certificates and ACME account of the automatic HTTPS: kept across restarts and upgrades
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on: [symine]
     restart: unless-stopped
   db:
@@ -43,3 +63,5 @@ services:
 volumes:
   files:
   db:
+  caddy_data:
+  caddy_config:

@@ -6,6 +6,7 @@ namespace App\Service\Project;
 
 use App\Entity\Project;
 use App\Menu\MenuBuilder;
+use App\Security\BackUrlValidator;
 use App\Security\CurrentUser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\RouterInterface;
@@ -52,8 +53,7 @@ final class ProjectNavigation
     /** redirect_back_or_default(admin_projects_path(status: params[:status])) after archiving or unarchiving */
     public function backToAdminUrl(Request $request): string
     {
-        $referer = (string) $request->headers->get('referer', '');
-        if ('' !== $referer && str_starts_with($referer, $request->getSchemeAndHttpHost())) {
+        if (null !== ($referer = BackUrlValidator::referer($request))) {
             return $referer;
         }
         if ($this->hasRoute('admin_projects')) {

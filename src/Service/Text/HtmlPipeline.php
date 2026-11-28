@@ -21,6 +21,7 @@ use Dom\Text;
  *     URLs are restricted to safe schemes, inline styles to a list of harmless CSS properties
  *  2. run the scrubbers: syntax highlighting, sortable tables, auto link fix-ups, "external" / "email" link
  *     classes, alert icons, inline attachment images and hires images, and the copy button of <pre> blocks
+ *  3. write it out as Nokogiri does, "<" and ">" of attribute values escaped too ({@see HtmlSerializer})
  */
 final class HtmlPipeline
 {
@@ -164,7 +165,8 @@ final class HtmlPipeline
         }
         $this->macrosInAttributes($body, (string) ($context['macro_token'] ?? ''));
 
-        return $body->innerHTML;
+        // not $body->innerHTML: "<" and ">" of attribute values are escaped (see HtmlSerializer)
+        return HtmlSerializer::innerHtml($body);
     }
 
     // ------------------------------------------------------------------------------------------

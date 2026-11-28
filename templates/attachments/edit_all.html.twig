@@ -8,7 +8,7 @@
 
 <form action="{{ path('attachments_update_all', {object_type: object_type, object_id: object_id}) }}" accept-charset="UTF-8" method="post">
   <input type="hidden" name="_method" value="patch" autocomplete="off" />{{ csrf_field() }}
-  {% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" autocomplete="off" />{% endif %}
+  {% set back_url = validate_back_url(back_url) %}{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" autocomplete="off" />{% endif %}
   <div class="box attachments">
   <table>
   {% for attachment in attachments %}

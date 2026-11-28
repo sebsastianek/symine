@@ -5,7 +5,7 @@
 <form action="{{ path('group_users_remove', {id: group.id, 'user_ids': users|map(u => u.id)}) }}" accept-charset="UTF-8" method="post">
   {{ csrf_field() }}
   <input type="hidden" name="_method" value="delete" autocomplete="off" />
-  <input type="hidden" name="back_url" value="{{ back_url }}" />
+  {% set back_url = validate_back_url(back_url) %}{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" />{% endif %}
   <div class="warning">
     <p>{{ l('text_users_remove_from_group_confirmation', {group: '<strong>' ~ group.getName()|e ~ '</strong>'})|raw }}</p>
 

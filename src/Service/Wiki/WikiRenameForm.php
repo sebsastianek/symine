@@ -80,9 +80,27 @@ final class WikiRenameForm
     /** The parent page options of the wiki chosen in the form (wiki_page[wiki_id]), asked when it changes */
     public function parentOptions(Wiki $wiki, WikiPage $page, Request $request): string
     {
-        $target = $this->em->find(Wiki::class, (int) ($request->query->all('wiki_page')['wiki_id'] ?? 0)) ?? $wiki;
+        $target = $this->targetWiki($wiki, (int) ($request->query->all('wiki_page')['wiki_id'] ?? 0));
 
         return '<option value=""></option>'.$this->options->pages($this->wikis->pages($target), null, array_merge([$page], $this->wikis->descendants($page)));
+    }
+
+    /**
+     * The wiki the page would move to: the one chosen when the user may move pages out of this wiki and into that
+     * one (WikiPage#safe_attributes=, wiki_page.rb: rename_wiki_pages on both projects, which an archived project
+     * never grants), else this wiki.
+     */
+    private function targetWiki(Wiki $wiki, int $wikiId): Wiki
+    {
+        if ($wikiId <= 0 || $wikiId === $wiki->id || !$this->auth->allowedTo('rename_wiki_pages', $wiki->project)) {
+            return $wiki;
+        }
+        $target = $this->em->find(Wiki::class, $wikiId);
+        if (null === $target || $target->project->isArchived() || !$this->auth->allowedTo('rename_wiki_pages', $target->project)) {
+            return $wiki;
+        }
+
+        return $target;
     }
 
     /** Whether the old title keeps leading to the page: yes unless the submitted form says otherwise */

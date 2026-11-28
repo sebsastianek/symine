@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api;
 
+use App\Security\KeyAuthScope;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -76,7 +77,7 @@ final class ApiRenderer
 
     public static function format(Request $request): string
     {
-        if (str_ends_with($request->getPathInfo(), '.xml') || 'xml' === $request->query->get('format')) {
+        if (str_ends_with(KeyAuthScope::path($request), '.xml') || 'xml' === $request->query->get('format')) {
             return 'xml';
         }
 
@@ -86,16 +87,21 @@ final class ApiRenderer
     /**
      * Reads the request payload (JSON or XML body) as an array, e.g. ['issue' => [...]].
      *
+     * Like Rails' params parsers, the body is read according to its Content-Type only: JSON for
+     * application/json (and its synonyms, +json), XML for application/xml or text/xml (actionpack-xml_parser,
+     * +xml), form parameters otherwise. Any other body (text/plain, octet-stream, no type) gives no
+     * parameters, so a cross-site <form enctype="text/plain"> cannot post a JSON payload.
+     *
      * @return array<string, mixed>
      */
     public static function payload(Request $request): array
     {
         $content = (string) $request->getContent();
-        if ('' === trim($content)) {
+        $type = self::bodyType($request);
+        if ('' === trim($content) || null === $type) {
             return $request->request->all();
         }
-        $type = (string) $request->headers->get('Content-Type');
-        if (str_contains($type, 'xml') || str_starts_with(ltrim($content), '<')) {
+        if ('xml' === $type) {
             $xml = @simplexml_load_string($content);
             if (false === $xml) {
                 return [];
@@ -106,6 +112,18 @@ final class ApiRenderer
         $data = json_decode($content, true);
 
         return \is_array($data) ? $data : [];
+    }
+
+    /** "json" or "xml" when the Content-Type of the request is one the API parses, null otherwise */
+    private static function bodyType(Request $request): ?string
+    {
+        $mime = strtolower(trim(explode(';', (string) $request->headers->get('Content-Type'), 2)[0]));
+
+        return match (true) {
+            \in_array($mime, ['application/json', 'text/x-json', 'application/jsonrequest'], true), str_ends_with($mime, '+json') => 'json',
+            \in_array($mime, ['application/xml', 'text/xml', 'application/x-xml'], true), str_ends_with($mime, '+xml') => 'xml',
+            default => null,
+        };
     }
 
     private static function xmlToArray(\SimpleXMLElement $el): mixed

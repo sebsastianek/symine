@@ -23,11 +23,17 @@ final class SysApiAccess
     ) {
     }
 
-    /** Whether the request may use the web service, which always acts as the anonymous user */
+    /**
+     * Whether the request may use the web service, which always acts as the anonymous user. Unlike Redmine
+     * (params[:key].to_s == Setting.sys_api_key), a blank key never matches: enabling the web service without
+     * generating a key must not open it to every request (same rule as MailHandlerWebService).
+     */
     public function granted(Request $request): bool
     {
         $this->currentUser->set(null);
+        $apiKey = $this->settings->string('sys_api_key');
+        $key = SysApiRequest::param($request, 'key');
 
-        return $this->settings->bool('sys_api_enabled') && hash_equals($this->settings->string('sys_api_key'), (string) SysApiRequest::param($request, 'key'));
+        return $this->settings->bool('sys_api_enabled') && '' !== $apiKey && \is_scalar($key) && hash_equals($apiKey, (string) $key);
     }
 }

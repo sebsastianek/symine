@@ -68,7 +68,7 @@ final class UserCsvExport
                     $cells[] = '';
                     continue;
                 }
-                $v = (string) $v;
+                $v = \App\Service\CsvExport::neutralize((string) $v);
                 if ('' === $v || str_contains($v, $sep) || str_contains($v, '"') || str_contains($v, "\n") || str_contains($v, "\r")) {
                     $v = '"'.str_replace('"', '""', $v).'"';
                 }

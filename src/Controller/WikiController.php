@@ -200,7 +200,7 @@ final class WikiController extends AbstractController
         $project = $wiki->project;
         $this->authorize('edit_wiki_pages', $project);
         $isApi = $this->isApi($request);
-        $page = $this->wikis->findOrNewPage($wiki, $id);
+        $page = $this->finder->pageOrNewToChange($wiki, $id);
         if (!$this->wikis->isEditable($page)) {
             $this->deny();
         }
@@ -307,7 +307,7 @@ final class WikiController extends AbstractController
         $wiki = $this->finder->wiki($project_id);
         $project = $wiki->project;
         $this->authorize('protect_wiki_pages', $project);
-        $page = $this->finder->page($wiki, $id);
+        $page = $this->finder->pageToChange($wiki, $id);
         $this->attributes->protect($page, $project, \in_array((string) ($request->request->get('protected') ?? $request->query->get('protected')), ['1', 'true'], true));
 
         return $this->redirectToRoute('wiki_show', ['project_id' => $project->identifier, 'id' => $page->title]);
@@ -376,7 +376,7 @@ final class WikiController extends AbstractController
     {
         $wiki = $this->finder->wiki($project_id);
         $this->authorize('delete_wiki_pages', $wiki->project);
-        $page = $this->finder->page($wiki, $id);
+        $page = $this->finder->pageToChange($wiki, $id);
         if (!$this->wikis->isEditable($page)) {
             $this->deny();
         }
@@ -400,13 +400,12 @@ final class WikiController extends AbstractController
     {
         $wiki = $this->finder->wiki($project_id);
         $this->authorize('delete_wiki_pages', $wiki->project);
-        $page = $this->finder->page($wiki, $id);
+        $page = $this->finder->pageToChange($wiki, $id);
         if (!$this->wikis->isEditable($page)) {
             $this->deny();
         }
         $this->wikis->destroyVersion($page, $this->finder->version($page, (int) $version));
-        $referer = (string) $request->headers->get('referer');
-        if ('' !== $referer && parse_url($referer, \PHP_URL_HOST) === $request->getHost()) {
+        if (null !== ($referer = $this->localReferer($request))) {
             return $this->redirect($referer);
         }
 
@@ -418,7 +417,7 @@ final class WikiController extends AbstractController
     {
         $wiki = $this->finder->wiki($project_id);
         $this->authorize('edit_wiki_pages', $wiki->project);
-        $page = $this->finder->page($wiki, $id);
+        $page = $this->finder->pageToChange($wiki, $id);
         if (!$this->wikis->isEditable($page)) {
             $this->deny();
         }

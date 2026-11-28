@@ -63,8 +63,11 @@ final class TimeEntryService
 
     // --- Visibility -----------------------------------------------------------
 
-    /** Role condition used with allowedToCondition (TimeEntry.visible_condition); $userExpr e.g. "IDENTITY(te.user)" or "time_entries.user_id" */
-    public function visibilityRoleCondition(string $userExpr): callable
+    /**
+     * Role condition used with allowedToCondition (TimeEntry.visible_condition); $userExpr e.g. "IDENTITY(te.user)" or
+     * "time_entries.user_id". Static so that the services this one depends on (IssueService) can use it too.
+     */
+    public static function visibilityRoleCondition(string $userExpr): callable
     {
         return static function (Role $role, User $user) use ($userExpr): ?string {
             if ('all' === $role->timeEntriesVisibility) {

@@ -293,7 +293,13 @@ final class TimeEntryImporter extends AbstractImporter
                 }
             }
         }
-        if (null !== $user && null !== $project && $user->id !== $author->id && !\in_array($user, $this->assignableUsers($project), true)) {
+        // TimeEntry#safe_attributes=: the rights are those of the final project, the issue's one when an issue is given
+        // (log_time there, and log_time_for_other_users to log time for someone else: @invalid_user_id)
+        if (null !== $project && !$this->auth->allowedTo('log_time', $project, $author)) {
+            $errors[] = $this->error('field_project', 'invalid');
+        }
+        if (null !== $user && null !== $project && $user->id !== $author->id
+            && (!$this->auth->allowedTo('log_time_for_other_users', $project, $author) || !\in_array($user, $this->assignableUsers($project), true))) {
             $errors[] = $this->error('field_user', 'invalid');
         }
         if ($invalidIssue || (null !== $issue && null !== $project && $issue->project->id !== $project->id)) {

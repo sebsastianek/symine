@@ -18,7 +18,7 @@
 {% if high_priority %}
 <p>
   <input name="pref[notify_about_high_priority_issues]" type="hidden" value="0" /><input type="checkbox" value="1" name="pref[notify_about_high_priority_issues]" id="pref_notify_about_high_priority_issues"{% if pref.get('notify_about_high_priority_issues') in [true, '1'] %} checked="checked"{% endif %} />
-  <label for="pref_notify_about_high_priority_issues">{{ l('label_user_mail_notify_about_high_priority_issues_html', {prio: high_priority.name|lower})|raw }}</label>
+  <label for="pref_notify_about_high_priority_issues">{{ l('label_user_mail_notify_about_high_priority_issues_html', {prio: high_priority.name|lower|e})|raw }}</label>
 </p>
 {% endif %}
 <p>

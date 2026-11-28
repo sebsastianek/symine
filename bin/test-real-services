@@ -48,6 +48,8 @@ export SYMINE_TEST_SMTP_DSN=smtp://localhost:11125
 export SYMINE_TEST_MAILPIT_URL=http://localhost:18125
 export SYMINE_TEST_WEBHOOK_RECEIVER_URL=http://$HOST_IP:18190
 export SYMINE_TEST_WEBHOOK_INSPECT_URL=http://localhost:18190
+# private networks are refused as webhook targets too: allow the LAN address of the receiver on purpose
+export SYMINE_WEBHOOK_ALLOWLIST=$HOST_IP
 
 echo "Waiting for the services..."
 # osixia/openldap restarts slapd once its bootstrap is done: wait for the final process

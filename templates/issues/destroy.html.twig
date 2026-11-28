@@ -5,7 +5,7 @@
 
 <form action="{{ path('issues_destroy') }}" accept-charset="UTF-8" method="post">
 <input type="hidden" name="_method" value="delete" autocomplete="off" />{{ csrf_field() }}
-{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" />{% endif %}
+{% set back_url = validate_back_url(back_url) %}{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" />{% endif %}
 {% for i in issues %}<input type="hidden" name="ids[]" value="{{ i.id }}" autocomplete="off" />
 {% endfor %}
 <div class="box">

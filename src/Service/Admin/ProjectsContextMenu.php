@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Admin;
 
 use App\Entity\Project;
+use App\Security\BackUrlValidator;
 use App\Service\Tracking\ContextMenu\QueryString;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -49,7 +50,7 @@ final class ProjectsContextMenu
     }
 
     /**
-     * ApplicationController#back_url
+     * ApplicationController#back_url, when validate_back_url accepts it
      *
      * @param array<string, mixed> $params
      */
@@ -60,6 +61,6 @@ final class ProjectsContextMenu
             $url = (string) preg_replace('/(\?|&)utf8=\x{2713}&?/u', '$1', rawurldecode($referer));
         }
 
-        return $url;
+        return BackUrlValidator::validate($request, $url);
     }
 }

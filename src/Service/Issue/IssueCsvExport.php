@@ -74,7 +74,7 @@ final class IssueCsvExport
                     $cells[] = '';
                     continue;
                 }
-                $v = (string) $v;
+                $v = \is_string($v) ? \App\Service\CsvExport::neutralize($v) : (string) $v;
                 if ('' === $v || str_contains($v, $sep) || str_contains($v, '"') || str_contains($v, "\n") || str_contains($v, "\r")) {
                     $v = '"'.str_replace('"', '""', $v).'"';
                 }

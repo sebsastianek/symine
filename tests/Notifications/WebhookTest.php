@@ -150,4 +150,60 @@ final class WebhookTest extends NotificationTestCase
         self::assertSame('sha256='.hash_hmac('sha256', 'abc', 'k'), WebhookDispatcher::signature('abc', 'k'));
         unset($failing);
     }
+
+    /** Private, shared, benchmarking, broadcast and multicast networks are refused, also inside IPv6 addresses */
+    public function testPrivateNetworksAndEmbeddedIpv4AreRefused(): void
+    {
+        $validator = new WebhookEndpointValidator([], []);
+        foreach ([
+            '0.1.2.3', '10.0.0.1', '100.64.0.1', '100.127.255.254', '172.16.0.1', '172.31.255.254', '192.168.1.10',
+            '198.18.0.1', '198.19.255.254', '192.0.0.8', '224.0.0.251', '239.255.255.250', '255.255.255.255', '240.0.0.1',
+            '[fc00::1]', '[fd12:3456::1]', '[ff02::1]', '[fec0::1]',
+            '[::ffff:10.0.0.1]', '[::ffff:169.254.169.254]', '[::ffff:192.168.0.1]', '[::10.0.0.1]', '[::127.0.0.1]',
+            '[::ffff:a9fe:a9fe]', '[64:ff9b::a00:1]', '[::]',
+        ] as $host) {
+            self::assertFalse($validator->isSafe('http://'.$host.'/hook'), $host);
+        }
+        foreach (['93.184.216.34', '100.128.0.1', '172.32.0.1', '198.20.0.1', '[2606:4700::1111]', '[::ffff:93.184.216.34]'] as $host) {
+            self::assertTrue($validator->isSafe('http://'.$host.'/hook'), $host);
+        }
+        $validator->setResolver(static fn (string $host) => 'internal.example.net' === $host ? ['93.184.216.34', '10.1.2.3'] : ['93.184.216.34']);
+        self::assertFalse($validator->isSafe('https://internal.example.net/hook'), 'every resolved address must be public');
+        self::assertTrue($validator->isSafe('https://hooks.example.net/hook'));
+        // the dispatcher refuses them too, without any request
+        self::assertFalse($this->service(WebhookDispatcher::class)->call(1, 'http://192.168.1.10/hook', '{}'));
+        self::assertFalse($this->service(WebhookDispatcher::class)->call(1, 'http://[::ffff:10.0.0.1]/hook', '{}'));
+        self::assertSame([], $this->requests);
+        self::assertSame('10.0.0.1', WebhookEndpointValidator::native('::ffff:10.0.0.1'));
+        self::assertSame('0.0.0.0', WebhookEndpointValidator::native('::'));
+        self::assertSame('2606:4700::1111', WebhookEndpointValidator::native('2606:4700::1111'));
+    }
+
+    /** SYMINE_WEBHOOK_ALLOWLIST lets internal targets through on purpose; the blocklist and 0.0.0.0 still win */
+    public function testAllowlistOfInternalTargets(): void
+    {
+        $validator = new WebhookEndpointValidator(['10.0.0.66', '*.blocked.test'], ['10.0.0.0/24', '192.168.1.10', '[bogus]', '172.16.0.0/x']);
+        self::assertTrue($validator->isSafe('http://10.0.0.5:8080/hook'));
+        self::assertTrue($validator->isSafe('http://[::ffff:10.0.0.5]/hook'));
+        self::assertTrue($validator->isSafe('http://192.168.1.10/hook'));
+        self::assertFalse($validator->isSafe('http://192.168.1.11/hook'));
+        self::assertFalse($validator->isSafe('http://10.0.1.5/hook'));
+        self::assertFalse($validator->isSafe('http://10.0.0.66/hook'), 'blocklisted');
+        self::assertFalse($validator->isSafe('http://172.16.0.1/hook'), 'a malformed CIDR allows nothing');
+        self::assertFalse($validator->isSafe('http://10.0.0.5:22/hook'), 'bad ports stay refused');
+        self::assertFalse((new WebhookEndpointValidator([], ['0.0.0.0/0']))->isSafe('http://0.0.0.0/hook'));
+        self::assertFalse(WebhookEndpointValidator::inCidr('10.0.0.1', '10.0.0.0/'));
+        self::assertFalse(WebhookEndpointValidator::inCidr('10.0.0.1', '0.0.0.0/33'));
+
+        $_SERVER['SYMINE_WEBHOOK_ALLOWLIST'] = '10.20.0.0/16, 192.168.5.5';
+        try {
+            $fromEnv = new WebhookEndpointValidator([]);
+            self::assertTrue($fromEnv->isSafe('http://10.20.3.4/hook'));
+            self::assertTrue($fromEnv->isSafe('http://192.168.5.5/hook'));
+            self::assertFalse($fromEnv->isSafe('http://10.21.3.4/hook'));
+        } finally {
+            unset($_SERVER['SYMINE_WEBHOOK_ALLOWLIST']);
+        }
+        self::assertFalse((new WebhookEndpointValidator([]))->isSafe('http://10.20.3.4/hook'));
+    }
 }

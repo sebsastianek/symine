@@ -12,6 +12,7 @@ use App\Entity\Principal;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Security\Authorization;
+use App\Service\Admin\UserManager;
 use App\Service\IssueService;
 use App\Service\ProjectService;
 use App\Service\WatcherService;
@@ -20,7 +21,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * The users and groups that can be added as watchers: the members of the project, or the active principals
- * matching a search (WatchersController#users_for_new_watcher, Principal.assignable_watchers).
+ * matching a search (WatchersController#users_for_new_watcher, Principal.assignable_watchers), among those the
+ * user can see (Principal.visible: the users_visibility of his roles).
  */
 final class WatcherCandidates
 {
@@ -31,6 +33,7 @@ final class WatcherCandidates
         private readonly IssueService $issues,
         private readonly WatcherService $watchers,
         private readonly IssuesExtension $helpers,
+        private readonly UserManager $users,
     ) {
     }
 
@@ -79,14 +82,14 @@ final class WatcherCandidates
         }));
     }
 
-    /** Principal.assignable_watchers: active users and groups (not builtin) @return list<Principal> */
+    /** Principal.assignable_watchers: active users and groups (not builtin) the user can see @return list<Principal> */
     public function assignable(array $ids): array
     {
         if ([] === $ids) {
             return [];
         }
 
-        return $this->em->createQuery('SELECT p FROM App\Entity\Principal p WHERE p.id IN (:ids) AND p.status = 1 AND (p INSTANCE OF App\Entity\User OR p INSTANCE OF App\Entity\Group) AND p NOT INSTANCE OF App\Entity\AnonymousUser AND p NOT INSTANCE OF App\Entity\GroupBuiltin')
+        return $this->em->createQuery('SELECT p FROM App\Entity\Principal p WHERE p.id IN (:ids) AND '.$this->assignableCondition())
             ->setParameter('ids', $ids)->getResult();
     }
 
@@ -102,7 +105,7 @@ final class WatcherCandidates
     public function matching(string $q): array
     {
         $like = '%'.mb_strtolower($q).'%';
-        $rows = $this->em->createQuery('SELECT p FROM App\Entity\Principal p WHERE p.status = 1 AND (p INSTANCE OF App\Entity\User OR p INSTANCE OF App\Entity\Group) AND p NOT INSTANCE OF App\Entity\AnonymousUser AND p NOT INSTANCE OF App\Entity\GroupBuiltin
+        $rows = $this->em->createQuery('SELECT p FROM App\Entity\Principal p WHERE '.$this->assignableCondition().'
             AND (LOWER(p.login) LIKE :q OR LOWER(p.firstname) LIKE :q OR LOWER(p.lastname) LIKE :q OR LOWER(CONCAT(p.firstname, CONCAT(\' \', p.lastname))) LIKE :q)')
             ->setParameter('q', $like)->getResult();
 
@@ -133,6 +136,19 @@ final class WatcherCandidates
         }
 
         return true;
+    }
+
+    /**
+     * Principal.assignable_watchers (principal.rb: active.visible, users and groups) on the principals aliased "p":
+     * Principal.visible keeps a user whose roles do not show all users to himself and the members of the projects
+     * he can see.
+     */
+    private function assignableCondition(): string
+    {
+        $visible = $this->users->visibleCondition('p');
+
+        return 'p.status = 1 AND (p INSTANCE OF App\Entity\User OR p INSTANCE OF App\Entity\Group) AND p NOT INSTANCE OF App\Entity\AnonymousUser AND p NOT INSTANCE OF App\Entity\GroupBuiltin'
+            .(null !== $visible ? ' AND '.$visible : '');
     }
 
     /** @param list<Principal> $list @return list<Principal> */

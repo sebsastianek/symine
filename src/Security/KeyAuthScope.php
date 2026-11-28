@@ -65,10 +65,19 @@ final class KeyAuthScope
         'Admin\\UsersController' => ['index', 'show', 'current', 'create', 'update', 'destroy'],   // users#show for /users/current
     ];
 
+    /**
+     * The path as the router matches it: UrlMatcher::match() URL-decodes the path info, so /projects%2Ejson
+     * is routed as /projects.json and must be classified as such (API request, key auth) too.
+     */
+    public static function path(Request $request): string
+    {
+        return rawurldecode($request->getPathInfo());
+    }
+
     /** Format of the request as far as authentication is concerned: json, xml, atom or null */
     public static function format(Request $request): ?string
     {
-        if (preg_match('/\.(json|xml|atom)$/', $request->getPathInfo(), $m)) {
+        if (preg_match('/\.(json|xml|atom)$/', self::path($request), $m)) {
             return $m[1];
         }
         // "?format=" is turned into the path suffix by FormatParameterSubscriber when the action has that

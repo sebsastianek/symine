@@ -1,6 +1,6 @@
 {% import 'my/_macros.html.twig' as m %}
 {{ m.errors(errors) }}
-{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" autocomplete="off" />{% endif %}
+{% set back_url = validate_back_url(back_url) %}{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" autocomplete="off" />{% endif %}
 
 <div class="box tabular">
   {% if entry.id is null and route_project_id %}

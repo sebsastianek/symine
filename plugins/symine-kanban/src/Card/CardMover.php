@@ -86,6 +86,9 @@ final class CardMover
         }
 
         if ('manual' === $board->option('sort')) {
+            if (!$this->rules->mayReorder($board, $issue, $user)) {
+                return MoveResult::refused($this->i18n->l('error_kanban_field_not_allowed', ['issue' => '#'.$issue->id]), 403);
+            }
             $before = $request->request->get('before_id');
             $this->positions->place($board, (int) $issue->id, $this->cards->orderedIds($board, $column->statusIds(), $user), is_numeric($before) ? (int) $before : null);
         }

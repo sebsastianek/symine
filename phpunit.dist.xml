@@ -40,5 +40,7 @@
     </source>
 
     <extensions>
+        <!-- empty rate limiter counters (shared cache pools) for every test -->
+        <bootstrap class="App\Tests\SharedPoolResetExtension"/>
     </extensions>
 </phpunit>

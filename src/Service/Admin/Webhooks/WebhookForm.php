@@ -7,6 +7,7 @@ namespace App\Service\Admin\Webhooks;
 use App\Entity\Project;
 use App\Entity\Webhook;
 use App\I18n\Localizer;
+use App\Security\BackUrlValidator;
 use App\Security\CurrentUser;
 use App\Service\Admin\WebhookManager;
 use Doctrine\ORM\EntityManagerInterface;
@@ -84,7 +85,7 @@ final class WebhookForm
             'selected_events' => array_values($events),
             'project_tree' => $this->nestedProjects($projects, $selected),
             'errors' => $errors,
-            'back_url' => $request->request->get('back_url') ?? $request->query->get('back_url'),
+            'back_url' => BackUrlValidator::param($request),
             'page_title' => $this->i18n->l('new' === $action ? 'label_webhook_new' : 'label_webhook_edit'),
             'body_css' => 'controller-webhooks action-'.$action,
         ];

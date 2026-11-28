@@ -46,6 +46,9 @@ final class AccountController extends AbstractController
                 $this->addFlash(...$this->activation->pendingNotice($result->user, $request->getSession()));
 
                 return $this->redirectToRoute('signin');
+            case RegistrationOutcome::Throttled:
+                $this->flashError($this->l('twofa_too_many_tries'));
+                break;
             case RegistrationOutcome::Form:
                 break;
         }
@@ -129,6 +132,10 @@ final class AccountController extends AbstractController
                 case PasswordRecoveryStep::Refused:
                     $error = $this->l('notice_can_t_change_password');
                     break;
+                case PasswordRecoveryStep::Throttled:
+                    $this->flashError($this->l('twofa_too_many_tries'));
+
+                    return $this->redirectToRoute('lost_password');
                 default:
                     $this->flashNotice('notice_account_lost_email_sent');
 

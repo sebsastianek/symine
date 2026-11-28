@@ -26,6 +26,7 @@ final class AttachmentResponder
         private readonly AttachmentContainers $containers,
         private readonly Settings $settings,
         private readonly EntityManagerInterface $em,
+        private readonly AttachmentThumbnailer $thumbnails,
     ) {
     }
 
@@ -51,36 +52,33 @@ final class AttachmentResponder
         return $response;
     }
 
-    /** attachments#thumbnail: the image scaled down to the size asked (the thumbnails_size setting by default) */
+    /**
+     * attachments#thumbnail: the image scaled down to the size asked (the thumbnails_size setting by default),
+     * generated once and then sent from disk; 404 when it cannot be generated (head :not_found). SVG images,
+     * and all images when GD is not installed, are sent as they are.
+     */
     public function thumbnail(Attachment $a, ?int $size = null): Response
     {
         $path = $this->attachments->fullPath($a);
         if (!$a->isImage() || !is_file($path)) {
             throw new NotFoundHttpException();
         }
-        $size = max(1, min(800, $size ?? ($this->settings->int('thumbnails_size') ?: 100)));
-        $data = null;
-        if (\function_exists('imagecreatefromstring') && !preg_match('/\.svg$/i', $a->filename)) {
-            $img = @imagecreatefromstring((string) file_get_contents($path));
-            if (false !== $img) {
-                $w = imagesx($img);
-                $h = imagesy($img);
-                $ratio = min(1, $size / max($w, $h));
-                $thumb = imagescale($img, max(1, (int) round($w * $ratio)), max(1, (int) round($h * $ratio)));
-                if (false !== $thumb) {
-                    ob_start();
-                    imagepng($thumb);
-                    $data = (string) ob_get_clean();
-                }
-            }
-        }
-        if (null === $data) {
+        $size = $this->thumbnails->size($size);
+        if (preg_match('/\.svg$/i', $a->filename) || !AttachmentThumbnailer::available()) {
             $response = new BinaryFileResponse($path);
             $response->headers->set('Content-Type', $this->detectContentType($a, true));
         } else {
-            $response = new Response($data, 200, ['Content-Type' => 'image/png']);
+            $thumb = $this->thumbnails->thumbnail($a, $size);
+            if (null === $thumb) {
+                throw new NotFoundHttpException();
+            }
+            $response = new BinaryFileResponse($thumb);
+            $response->headers->set('Content-Type', 'image/png');
         }
         $response->headers->set('Content-Disposition', $response->headers->makeDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $a->filename, preg_replace('/[^\x20-\x7e]/', '_', $a->filename) ?: 'file'));
+        // like the downloads: an SVG sent as it is must never run its scripts on this origin
+        $response->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->setEtag($a->digest.'-'.$size);
 
         return $response;

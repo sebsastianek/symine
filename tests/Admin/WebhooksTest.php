@@ -100,5 +100,12 @@ final class WebhooksTest extends AdminWebTestCase
         self::assertFalse(WebhookManager::isSafeUrl('http://[::1]/'));
         self::assertFalse(WebhookManager::isSafeUrl('http://[::ffff:127.0.0.1]/'));
         self::assertFalse(WebhookManager::isSafeUrl('not a url'));
+        // private networks are refused when the webhook is saved, not only when it is delivered
+        self::assertFalse(WebhookManager::isSafeUrl('http://10.0.0.1/x'));
+        self::assertFalse(WebhookManager::isSafeUrl('http://172.16.5.4/x'));
+        self::assertFalse(WebhookManager::isSafeUrl('http://192.168.0.1/x'));
+        self::assertFalse(WebhookManager::isSafeUrl('http://100.64.0.1/x'));
+        self::assertFalse(WebhookManager::isSafeUrl('http://[fd00::1]/x'));
+        self::assertFalse(WebhookManager::isSafeUrl('http://[::10.0.0.1]/x'));
     }
 }

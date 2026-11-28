@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Security\Twofa\TwofaAccess;
 use App\Security\Twofa\TwofaBackupCodes;
 use App\Security\Twofa\TwofaCode;
+use App\Security\Twofa\TwofaCodeCheck;
 use App\Security\Twofa\TwofaLoginFlow;
 use App\Security\Twofa\TwofaLoginSubscriber;
 use App\Security\Twofa\TwofaManager;
@@ -292,14 +293,14 @@ final class TwofaController extends AbstractController
         }
         // prevent_twofa_session_replay
         $this->loginFlow->renew($session, $user);
-        if ($this->twofa->verify($user, TwofaCode::fromRequest($request))) {
+        $check = $this->loginFlow->checkCode($session, $user, TwofaCode::fromRequest($request));
+        if (TwofaCodeCheck::Valid === $check) {
             // redirect_back_or_default(my_page_path)
             $backUrl = $this->loginFlow->complete($request, $user);
 
             return null !== $backUrl ? new RedirectResponse($backUrl) : $this->redirectToRoute('my_page');
         }
-        // allow at most 3 otp entry tries per successful password entry
-        if ($this->loginFlow->triesExhausted($session)) {
+        if (TwofaCodeCheck::TooManyTries === $check) {
             $this->flashError($this->l('twofa_too_many_tries'));
 
             return $this->redirectToRoute('home');

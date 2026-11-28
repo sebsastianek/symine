@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Tracking\ContextMenu;
 
+use App\Security\BackUrlValidator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
 use Symfony\Component\Routing\RouterInterface;
@@ -24,19 +25,9 @@ final class ContextMenuBackUrl
         if (null === $url && ($ref = $request->headers->get('referer'))) {
             $url = rawurldecode($ref);
         }
-        if (null === $url || '' === $url) {
-            return null;
-        }
-        // keep local urls only (Redmine#validate_back_url)
-        $parts = parse_url($url);
-        if (isset($parts['host']) && $parts['host'] !== $request->getHost()) {
-            return null;
-        }
-        if (isset($parts['host'])) {
-            $url = ($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '');
-        }
 
-        return str_starts_with($url, '/') && !str_starts_with($url, '//') ? $url : null;
+        // keep local urls only (Redmine#validate_back_url)
+        return BackUrlValidator::validate($request, $url);
     }
 
     /** Whether the menu was opened on a list of issues (list, Gantt chart, calendar): only those offer "Delete" */

@@ -6,6 +6,7 @@ namespace App\Security\Twofa;
 
 use App\Entity\User;
 use App\I18n\Localizer;
+use App\Security\BackUrlValidator;
 use App\Service\Settings;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,6 +25,7 @@ final class TwofaLoginFlow
         private readonly Localizer $i18n,
         private readonly Settings $settings,
         private readonly Security $security,
+        private readonly TwofaCodeThrottle $codes,
     ) {
     }
 
@@ -69,6 +71,28 @@ final class TwofaLoginFlow
     }
 
     /**
+     * AccountController#twofa: checks the code of the pending login. The wrong codes of the user are counted
+     * across password entries too (TwofaCodeThrottle): once they are used up, no code is checked any more and
+     * the pending login is forgotten.
+     */
+    public function checkCode(SessionInterface $session, User $user, string $code): TwofaCodeCheck
+    {
+        if (!$this->codes->attempt($user)) {
+            $this->loginSteps->destroySession($session);
+
+            return TwofaCodeCheck::TooManyTries;
+        }
+        if ($this->twofa->verify($user, $code)) {
+            $this->codes->succeeded($user);
+
+            return TwofaCodeCheck::Valid;
+        }
+
+        // allow at most 3 otp entry tries per successful password entry
+        return $this->triesExhausted($session) ? TwofaCodeCheck::TooManyTries : TwofaCodeCheck::Invalid;
+    }
+
+    /**
      * Logs the user in once the code is verified (handle_active_user / successful_authentication).
      *
      * @return string|null the page the login form was asked to go back to, null for the default one
@@ -91,23 +115,9 @@ final class TwofaLoginFlow
         return self::safeBackUrl($request, \is_string($backUrl) ? $backUrl : null);
     }
 
-    /** redirect_back_or_default: a local or same host URL that is not one of the login pages */
+    /** redirect_back_or_default: the back_url of the login form when validate_back_url accepts it */
     private static function safeBackUrl(Request $request, ?string $back): ?string
     {
-        if (null === $back || '' === $back) {
-            return null;
-        }
-        $parts = parse_url($back);
-        if (false === $parts) {
-            return null;
-        }
-        $local = !isset($parts['host']) && str_starts_with($back, '/') && !str_starts_with($back, '//');
-        $sameHost = isset($parts['host']) && strtolower($parts['host']) === strtolower($request->getHost()) && \in_array($parts['scheme'] ?? '', ['http', 'https'], true);
-        $path = $parts['path'] ?? '/';
-        if (($local || $sameHost) && !preg_match('#/(login|account/register|account/lost_password)\b#', $path)) {
-            return $back;
-        }
-
-        return null;
+        return BackUrlValidator::validate($request, $back);
     }
 }

@@ -15,7 +15,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Webhook deliveries to a real HTTP receiver (fixtures/webhook-receiver.php in a container).
  * SYMINE_TEST_WEBHOOK_RECEIVER_URL: URL the application posts to; it must not be a loopback address
- * (SSRF protection), e.g. http://<LAN IP>:18190. SYMINE_TEST_WEBHOOK_INSPECT_URL (default: the receiver
+ * (SSRF protection), e.g. http://<LAN IP>:18190, and a private LAN IP must be allowed with
+ * SYMINE_WEBHOOK_ALLOWLIST=<LAN IP> (bin/test-real-services does both). SYMINE_TEST_WEBHOOK_INSPECT_URL (default: the receiver
  * URL): where the test reads the recorded requests (GET /_requests).
  * Payload structures were compared with the reference Redmine posting to the same receiver.
  */

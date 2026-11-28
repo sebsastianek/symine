@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Entity\Attachment;
 use App\Entity\User;
+use App\I18n\Localizer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -25,6 +26,7 @@ final class AttachmentService
         private readonly EntityManagerInterface $em,
         private readonly Settings $settings,
         #[Autowire('%symine.files_path%')] private readonly string $filesPath,
+        private readonly Localizer $i18n,
         private readonly ?\App\Doctrine\QueryMemo $memo = null,
     ) {
     }
@@ -42,6 +44,35 @@ final class AttachmentService
     public function maxSize(): int
     {
         return $this->settings->int('attachment_max_size') * 1024;
+    }
+
+    /**
+     * Attachment#thumbnail_path: thumbnails/<digest>_<filesize>_<size>.thumb under the files directory ("*" matches
+     * all sizes). An attachment without digest (legacy data) is keyed by its id, so it never gets another's thumbnail.
+     */
+    public function thumbnailPath(Attachment $a, int|string $size): string
+    {
+        $key = null !== $a->digest && '' !== $a->digest ? $a->digest : 'id'.(int) $a->id;
+
+        return $this->storagePath().'/thumbnails/'.$key.'_'.$a->getFilesize().'_'.$size.'.thumb';
+    }
+
+    /**
+     * Attachment#validate_max_file_size and #validate_file_extension: why a file of that name and size
+     * cannot be attached, null when it can.
+     */
+    public function refusal(string $filename, ?int $size = null): ?string
+    {
+        if (null !== $size && $size > $this->maxSize()) {
+            return $this->i18n->l('error_attachment_too_big', ['max_size' => $this->maxSize()]);
+        }
+        if (!$this->isExtensionAllowed($filename)) {
+            $ext = pathinfo($filename, \PATHINFO_EXTENSION);
+
+            return $this->i18n->l('error_attachment_extension_not_allowed', ['extension' => '' === $ext ? '' : '.'.$ext]);
+        }
+
+        return null;
     }
 
     public function isExtensionAllowed(string $filename): bool
@@ -102,7 +133,11 @@ final class AttachmentService
     }
 
     /**
-     * Handles attachments submitted with a form or an API payload ("uploads": [{token, filename, description}]).
+     * Handles attachments submitted with a form or an API payload ("uploads": [{token, filename, description}]):
+     * acts_as_attachable#save_attachments. Every file goes through refusal() before it can be attached, a
+     * pre-uploaded one again under the name it is given (validate_file_extension, :if => :filename_changed?).
+     * A client content type is ignored: it is detected again from the file when the name changes
+     * (Attachment#reset_content_type).
      *
      * @return array{0: list<Attachment>, 1: list<string>} attachments (persisted, without container) and errors
      */
@@ -117,14 +152,18 @@ final class AttachmentService
             if (!empty($entry['token'])) {
                 $a = $this->findByToken((string) $entry['token']);
                 if ($a) {
-                    if (!empty($entry['filename'])) {
-                        $a->filename = self::sanitizeFilename((string) $entry['filename']);
+                    $filename = !empty($entry['filename']) ? self::sanitizeFilename((string) $entry['filename']) : $a->filename;
+                    // checked before anything changes: the refused name must not be saved on the pending upload
+                    if (null !== ($refusal = $this->refusal($filename))) {
+                        $errors[] = $refusal;
+                        continue;
+                    }
+                    if ($filename !== $a->filename) {
+                        $a->filename = $filename;
+                        $this->resetContentType($a);
                     }
                     if (\array_key_exists('description', $entry)) {
                         $a->description = (string) $entry['description'];
-                    }
-                    if (!empty($entry['content_type'])) {
-                        $a->contentType = (string) $entry['content_type'];
                     }
                     $attachments[] = $a;
                 } else {
@@ -141,12 +180,8 @@ final class AttachmentService
                 $errors[] = $file->getErrorMessage();
                 continue;
             }
-            if ($file->getSize() > $this->maxSize()) {
-                $errors[] = $file->getClientOriginalName().': too large';
-                continue;
-            }
-            if (!$this->isExtensionAllowed($file->getClientOriginalName())) {
-                $errors[] = $file->getClientOriginalName().': extension not allowed';
+            if (null !== ($refusal = $this->refusal($file->getClientOriginalName(), (int) $file->getSize()))) {
+                $errors[] = $refusal;
                 continue;
             }
             $desc = $entries[$key]['description'] ?? null;
@@ -154,6 +189,15 @@ final class AttachmentService
         }
 
         return [$attachments, $errors];
+    }
+
+    /** Attachment#reset_content_type: detected again from the file on disk, with the new filename as a hint */
+    private function resetContentType(Attachment $a): void
+    {
+        $path = $this->fullPath($a);
+        if (is_file($path) && is_readable($path)) {
+            $a->contentType = self::detectContentType((string) file_get_contents($path), $a->filename);
+        }
     }
 
     /** @param list<Attachment> $attachments */
@@ -177,14 +221,26 @@ final class AttachmentService
         return null === $this->memo ? $load() : $this->memo->get('attachments:'.$containerType.':'.$containerId, ['attachments'], $load);
     }
 
+    /** Attachment#delete_from_disk: the file and its thumbnails go when no other attachment uses the file */
     public function delete(Attachment $a): void
     {
         $path = $this->fullPath($a);
         $others = (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM attachments WHERE disk_filename = ? AND disk_directory = ? AND id <> ?', [$a->diskFilename, $a->diskDirectory, (int) $a->id]);
-        if (0 === $others && is_file($path)) {
-            @unlink($path);
+        if (0 === $others) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+            $this->deleteThumbnails($a);
         }
         $this->em->remove($a);
+    }
+
+    /** Attachment#delete_from_disk!: Dir[thumbnail_path("*")] */
+    public function deleteThumbnails(Attachment $a): void
+    {
+        foreach (glob($this->thumbnailPath($a, '*'), \GLOB_NOSORT) ?: [] as $thumb) {
+            @unlink($thumb);
+        }
     }
 
     public function deleteForContainer(string $containerType, int $containerId): void

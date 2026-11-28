@@ -138,6 +138,53 @@ class ITCPDF extends \TCPDF
         $this->lasth = $this->FontSize * $this->cell_height_ratio;
     }
 
+    /**
+     * TCPDF reads the files and URLs the HTML names, with file_get_contents or curl (following redirects):
+     * <link type="text/css" href>, <img src>, list bullets (<ul type="img|png|w|h|file">), the images of an SVG
+     * picture. Redmine's ITCPDF#get_image_filename only ever gives RBPDF attachment files; here the images of
+     * formatted text are embedded as data by PdfImageResolver ("@..." sources, that TCPDF copies to temporary
+     * files of its own), so nothing else is read: no request to another host, no file of the server.
+     */
+    protected function getCachedFileContents($file)
+    {
+        return $this->rdmOwnFile((string) $file) ? parent::getCachedFileContents($file) : false;
+    }
+
+    protected function fileExists($file)
+    {
+        return $this->rdmOwnFile((string) $file) && parent::fileExists($file);
+    }
+
+    /** As for an <img> that is not found: an SVG / EPS picture that is not embedded data is left out */
+    public function ImageSVG($file, $x = null, $y = null, $w = 0, $h = 0, $link = '', $align = '', $palign = '', $border = 0, $fitonpage = false)
+    {
+        if (!str_starts_with((string) $file, '@') && !$this->rdmOwnFile((string) $file)) {
+            return false;
+        }
+
+        return parent::ImageSVG($file, $x, $y, $w, $h, $link, $align, $palign, $border, $fitonpage);
+    }
+
+    public function ImageEps($file, $x = null, $y = null, $w = 0, $h = 0, $link = '', $useBoundingBox = true, $align = '', $palign = '', $border = 0, $fitonpage = false, $fixoutvals = false)
+    {
+        if (!str_starts_with((string) $file, '@') && !$this->rdmOwnFile((string) $file)) {
+            return false;
+        }
+
+        return parent::ImageEps($file, $x, $y, $w, $h, $link, $useBoundingBox, $align, $palign, $border, $fitonpage, $fixoutvals);
+    }
+
+    /** A temporary file of this document ("__tcpdf_<file id>_..." in K_PATH_CACHE, see TCPDF_STATIC::getObjFilename) */
+    private function rdmOwnFile(string $file): bool
+    {
+        if (str_contains($file, '://') || !str_starts_with(basename($file), '__tcpdf_'.$this->file_id.'_')) {
+            return false;
+        }
+        $dir = realpath(\dirname($file));
+
+        return false !== $dir && \in_array($dir, [realpath(K_PATH_CACHE), realpath(sys_get_temp_dir())], true);
+    }
+
     public function Footer()
     {
         $this->setFont($this->rdmFontForFooter, 'I', 8);

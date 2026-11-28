@@ -152,7 +152,8 @@ final class UsersListTest extends AdminWebTestCase
         $lines = explode("\n", trim((string) $this->client->getResponse()->getContent()));
         self::assertSame('Login,First name,Last name,Email,Administrator,Created,Updated,Last sign in,Password last changed,Status,Authentication mode,Two-factor authentication scheme,Phone', $lines[0]);
         self::assertStringStartsWith('jsmith,John,Smith,jsmith@example.net,No,', $lines[1]);
-        self::assertStringEndsWith(',active,"",disabled,+1 555 0100', $lines[1]);
+        // a value starting with "+" is neutralized against CSV injection (CsvExport::neutralize, not in Redmine)
+        self::assertStringEndsWith(',active,"",disabled,\'+1 555 0100', $lines[1]);
         // blank custom value => ""
         $this->get('/users.csv?set_filter=1&f[]=login&op[login]==&v[login][]=admin&c[]=login&c[]=cf_6');
         self::assertSame(['Login,Phone', 'admin,""'], explode("\n", trim((string) $this->client->getResponse()->getContent())));

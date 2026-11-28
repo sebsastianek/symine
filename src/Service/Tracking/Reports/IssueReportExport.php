@@ -76,6 +76,8 @@ final class IssueReportExport
         $csv = '';
         foreach ($lines as $line) {
             $csv .= implode($sep, array_map(static function (string $v) use ($sep) {
+                $v = \App\Service\CsvExport::neutralize($v);
+
                 return '' === $v || str_contains($v, $sep) || str_contains($v, '"') || str_contains($v, "\n") ? '"'.str_replace('"', '""', $v).'"' : $v;
             }, $line))."\n";
         }

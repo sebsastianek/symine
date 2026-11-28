@@ -6,6 +6,7 @@ namespace App\Service\Admin\Users;
 
 use App\Entity\Group;
 use App\Entity\User;
+use App\Security\BackUrlValidator;
 use App\Service\Admin\UserManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -44,7 +45,7 @@ final class UsersContextMenu
         ];
     }
 
-    /** ApplicationController#back_url: params[:back_url] or the referer */
+    /** ApplicationController#back_url: params[:back_url] or the referer, when validate_back_url accepts it */
     private function backUrl(Request $request): ?string
     {
         $back = $request->request->get('back_url') ?? $request->query->get('back_url');
@@ -53,6 +54,6 @@ final class UsersContextMenu
             $back = null !== $ref ? rawurldecode($ref) : null;
         }
 
-        return null === $back || '' === (string) $back ? null : (string) $back;
+        return BackUrlValidator::validate($request, $back);
     }
 }

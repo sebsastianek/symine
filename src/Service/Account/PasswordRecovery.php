@@ -27,6 +27,7 @@ final class PasswordRecovery
         private readonly Settings $settings,
         private readonly Localizer $i18n,
         private readonly EntityManagerInterface $em,
+        private readonly AccountRequestThrottle $throttle,
     ) {
     }
 
@@ -94,6 +95,9 @@ final class PasswordRecovery
     public function request(Request $request): PasswordRecoveryResult
     {
         $email = trim((string) $request->request->get('mail', ''));
+        if (!$this->throttle->lostPassword($request, $email)) {
+            return new PasswordRecoveryResult(PasswordRecoveryStep::Throttled);
+        }
         $user = $this->accounts->findByMail($email);
         if (null === $user) {
             return new PasswordRecoveryResult(PasswordRecoveryStep::Sent);

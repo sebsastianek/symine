@@ -13,6 +13,7 @@ use App\Security\CurrentUser;
 use App\Service\AttachmentService;
 use App\Service\IssueService;
 use App\Service\ProjectService;
+use App\Service\TimeEntryService;
 use App\Service\WatcherService;
 use App\Twig\IssuesExtension;
 use Doctrine\ORM\EntityManagerInterface;
@@ -36,6 +37,7 @@ final class IssueShowView
         private readonly IssueApiPresenter $presenter,
         private readonly IssuesExtension $helpers,
         private readonly UrlGeneratorInterface $urls,
+        private readonly TimeEntryService $timeEntries,
         private readonly ?\App\Doctrine\BatchLoader $batch = null,
     ) {
     }
@@ -142,13 +144,14 @@ final class IssueShowView
     }
 
     /**
-     * The time entries of the issue the user may see ("Spent time" tab), most recent first.
+     * The time entries of the issue the user may see ("Spent time" tab: @issue.time_entries.visible, with the time
+     * logs visibility of the roles), most recent first.
      *
      * @return list<TimeEntry>
      */
     public function timeEntries(Issue $issue): array
     {
-        $cond = $this->auth->allowedToCondition('view_time_entries', 'IDENTITY(t.project)');
+        $cond = $this->timeEntries->visibleCondition(null, 't');
 
         return $this->em->createQuery("SELECT t FROM App\Entity\TimeEntry t WHERE t.issue = :i AND ($cond) ORDER BY t.spentOn DESC, t.createdOn DESC")
             ->setParameter('i', $issue->id)->getResult();

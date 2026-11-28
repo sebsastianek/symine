@@ -590,6 +590,23 @@ final class UserManager
             ->setParameters(['p' => $principal->id, 'ids' => $ids])->getSingleScalarResult() > 0;
     }
 
+    /**
+     * Principal.visible as a DQL condition on the principals aliased $alias, for the queries that list them: null
+     * when the viewer sees every principal (admins, a role with users_visibility "all"), else himself and the
+     * members of the projects he can see. The status is left to the query.
+     */
+    public function visibleCondition(string $alias, ?User $viewer = null): ?string
+    {
+        $viewer ??= $this->currentUser->get();
+        if ($viewer->admin || $this->viewAllActive($viewer)) {
+            return null;
+        }
+        $m = $alias.'_vm';
+
+        return \sprintf('(%1$s.id = %2$d OR %1$s.id IN (SELECT IDENTITY(%3$s.principal) FROM App\Entity\Member %3$s WHERE %4$s))',
+            $alias, (int) $viewer->id, $m, Authorization::in('IDENTITY('.$m.'.project)', $this->auth->visibleProjectIds($viewer)));
+    }
+
     private function viewAllActive(User $viewer): bool
     {
         $members = $this->auth->membershipsOf($viewer);

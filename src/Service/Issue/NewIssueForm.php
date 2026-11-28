@@ -211,12 +211,14 @@ final class NewIssueForm
 
     /**
      * Variables of the form refreshed after a field was changed (updateIssueFrom): issues/_form and
-     * issues/_watchers_form.
+     * issues/_watchers_form. The refresh is issues#new (new.js), authorized the same way.
      *
      * @return array<string, mixed>
      */
     public function refresh(Request $request, ?Project $project): array
     {
+        $this->authorize($project);
+
         return $this->form->vars($request, $this->build($request, $project, 'new'), $project);
     }
 

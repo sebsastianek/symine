@@ -158,8 +158,8 @@ final class TimeEntryForm
             'spent_on' => $entry->spentOn->format('Y-m-d'),
             'activity_id' => $entry->activity->id,
         ], static fn ($v) => null !== $v && '' !== $v)];
-        if ($request->request->get('back_url')) {
-            $options['back_url'] = (string) $request->request->get('back_url');
+        if ('' !== ($back = TimelogBackUrl::param($request))) {
+            $options['back_url'] = $back;
         }
         if (null !== $draft->projectId && isset($entry->project)) {
             $options['time_entry']['project_id'] ??= $entry->project->id;

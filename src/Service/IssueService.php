@@ -1999,19 +1999,34 @@ final class IssueService
         return $total;
     }
 
-    public function spentHours(Issue $issue): float
+    /**
+     * The hours spent on the issue that the user may see, as the issue page and its PDF show them
+     * (Issue.load_visible_spent_hours: TimeEntry.visible, with the time logs visibility of the roles).
+     */
+    public function spentHours(Issue $issue, ?User $user = null): float
     {
-        $load = fn (): float => (float) $this->em->createQuery('SELECT COALESCE(SUM(t.hours), 0) FROM App\Entity\TimeEntry t WHERE t.issue = :i')->setParameter('i', $issue->id)->getSingleScalarResult();
+        $user = $this->auth->user($user);
+        $load = fn (): float => (float) $this->em->createQuery('SELECT COALESCE(SUM(t.hours), 0) FROM App\Entity\TimeEntry t WHERE t.issue = :i AND '.$this->visibleTimeEntryCondition($user))
+            ->setParameter('i', $issue->id)->getSingleScalarResult();
 
-        return null === $this->memo || null === $issue->id ? $load() : $this->memo->get('issue_spent_hours:'.$issue->id, ['time_entries'], $load);
+        return null === $this->memo || null === $issue->id ? $load() : $this->memo->get('issue_spent_hours:'.($user->id ?? 0).':'.$issue->id, ['time_entries', 'members', 'member_roles', 'roles'], $load);
     }
 
-    public function totalSpentHours(Issue $issue): float
+    /** The visible hours spent on the issue and its subtasks (Issue.load_visible_total_spent_hours) */
+    public function totalSpentHours(Issue $issue, ?User $user = null): float
     {
+        $user = $this->auth->user($user);
         $this->batch?->descendants($issue, 'children');
         $ids = [$issue->id, ...array_map(static fn (Issue $d) => $d->id, $issue->getDescendants())];
 
-        return (float) $this->em->createQuery('SELECT COALESCE(SUM(t.hours), 0) FROM App\Entity\TimeEntry t WHERE IDENTITY(t.issue) IN (:ids)')->setParameter('ids', $ids)->getSingleScalarResult();
+        return (float) $this->em->createQuery('SELECT COALESCE(SUM(t.hours), 0) FROM App\Entity\TimeEntry t WHERE IDENTITY(t.issue) IN (:ids) AND '.$this->visibleTimeEntryCondition($user))
+            ->setParameter('ids', $ids)->getSingleScalarResult();
+    }
+
+    /** TimeEntry.visible_condition on the time entries aliased "t" */
+    private function visibleTimeEntryCondition(User $user): string
+    {
+        return $this->auth->allowedToCondition('view_time_entries', 'IDENTITY(t.project)', $user, TimeEntryService::visibilityRoleCondition('IDENTITY(t.user)'));
     }
 
     /** Rebuilds root_id/lft/rgt of the trees containing the given issues (Redmine nested set) */

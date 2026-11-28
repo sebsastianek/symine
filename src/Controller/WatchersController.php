@@ -41,9 +41,9 @@ final class WatchersController extends AbstractController
         if ($request->isXmlHttpRequest() || str_contains((string) $request->headers->get('Accept'), 'javascript')) {
             return new JavascriptResponse($this->script->setWatcher($watchables, $this->user(), $this->renderView('watchers/_watchers.html.twig', ['watched' => $watchables[0]])));
         }
-        $referer = (string) $request->headers->get('referer');
+        $referer = $this->localReferer($request);
 
-        return '' !== $referer ? $this->redirect($referer) : new Response($watching ? 'Watcher added.' : 'Watcher removed.');
+        return null !== $referer ? $this->redirect($referer) : new Response($watching ? 'Watcher added.' : 'Watcher removed.');
     }
 
     #[Route('/watchers/new', name: 'watchers_new', methods: ['GET'])]
@@ -78,9 +78,9 @@ final class WatchersController extends AbstractController
 
             return new JavascriptResponse($js);
         }
-        $referer = (string) $request->headers->get('referer');
+        $referer = $this->localReferer($request);
 
-        return '' !== $referer ? $this->redirect($referer) : new Response('Watcher added.');
+        return null !== $referer ? $this->redirect($referer) : new Response('Watcher added.');
     }
 
     /** Adds watchers checkboxes to the new issue form */
@@ -108,9 +108,9 @@ final class WatchersController extends AbstractController
         if ($request->isXmlHttpRequest()) {
             return new JavascriptResponse($context->isSingle() ? $this->script->setWatcher($context->watchables, $this->user(), $this->renderView('watchers/_watchers.html.twig', ['watched' => $context->first()])) : '');
         }
-        $referer = (string) $request->headers->get('referer');
+        $referer = $this->localReferer($request);
 
-        return '' !== $referer ? $this->redirect($referer) : new Response('Watcher removed.');
+        return null !== $referer ? $this->redirect($referer) : new Response('Watcher removed.');
     }
 
     #[Route('/watchers/autocomplete_for_user', name: 'watchers_autocomplete_for_user', methods: ['GET'])]

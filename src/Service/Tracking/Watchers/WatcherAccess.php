@@ -23,8 +23,10 @@ final class WatcherAccess
     }
 
     /**
-     * The permission on the project of the request, or on any project when the request names neither objects nor
-     * a project. Objects of several projects are checked one by one by requireWatchables().
+     * ApplicationController#authorize with the @project or @projects of WatchersController#find_project: the
+     * permission on the project of the request, or on every project of objects of several projects
+     * (User#allowed_to? with an array). A request with neither (no object found, no project) is refused, as
+     * allowed_to? is with an empty array or no project.
      *
      * @param 'add'|'delete' $action
      */
@@ -33,8 +35,14 @@ final class WatcherAccess
         $perm = $action.'_'.(null !== ($first = $context->first()) ? $this->helpers->watchableType($first) : 'issue').'_watchers';
         if ($context->project) {
             $this->guard->authorize($perm, $context->project);
-        } elseif ($context->isEmpty()) {
-            $this->guard->authorize($perm, null, true);
+
+            return;
+        }
+        if ([] === $context->projects) {
+            $this->guard->deny();
+        }
+        foreach ($context->projects as $project) {
+            $this->guard->authorize($perm, $project);
         }
     }
 

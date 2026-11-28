@@ -5,7 +5,7 @@
 <form class="new_webhook" id="new_webhook" action="{{ path('webhook_create') }}" method="post">
   {{ csrf_field() }}
   {% include 'admin/webhooks/_form.html.twig' %}
-  {% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" />{% endif %}
+  {% set back_url = validate_back_url(back_url) %}{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" />{% endif %}
   <input type="submit" name="commit" value="{{ l('button_create') }}" />
   <a href="{{ back_url ?: path('webhooks_index') }}">{{ l('button_cancel') }}</a>
 </form>

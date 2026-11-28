@@ -106,8 +106,7 @@ final class AttachmentsController extends AbstractController
         if ('js' === $_format || $request->isXmlHttpRequest()) {
             return new Response($this->scripts->removed($request), 200, ['Content-Type' => 'text/javascript; charset=utf-8']);
         }
-        $ref = (string) $request->headers->get('referer');
-        if ('' !== $ref) {
+        if (null !== ($ref = $this->localReferer($request))) {
             return $this->redirect($ref);
         }
 

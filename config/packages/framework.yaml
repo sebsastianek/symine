@@ -4,7 +4,15 @@ framework:
 
     # Note that the session will be started ONLY if you read or write from it.
     session: true
+    # rails-ujs data-method links and the hidden _method fields of the forms (button_to, form_with method: ...)
+    # only ever ask for these methods
     http_method_override: true
+    allowed_http_method_override: ['PUT', 'PATCH', 'DELETE']
+
+    # Reverse proxy / TLS-terminating load balancer in front of the web server: comma separated IPs or CIDRs
+    # (or "private_ranges") whose X-Forwarded-For/-Proto/-Port headers are believed. Empty: none (the default).
+    trusted_proxies: '%env(default::SYMINE_TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port']
 
     #esi: true
     #fragments: true

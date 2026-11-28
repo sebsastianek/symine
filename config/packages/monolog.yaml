@@ -32,6 +32,8 @@ when@test:
 when@prod:
     monolog:
         handlers:
+            # On an error the whole buffer is written, debug records with request URIs included: the key, token
+            # and password parameters are replaced by [FILTERED] beforehand (App\Log\SensitiveParametersProcessor)
             main:
                 type: fingers_crossed
                 action_level: error

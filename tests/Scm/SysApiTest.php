@@ -34,6 +34,20 @@ final class SysApiTest extends ScmWebTestCase
         self::assertSame(403, $this->httpStatus());
     }
 
+    /** Enabled without a generated key: a request without a key (or with a blank one) is not granted */
+    public function testBlankKeyIsNeverAccepted(): void
+    {
+        $this->settings()->setMany(['sys_api_enabled' => '1', 'sys_api_key' => '']);
+        $this->client->request('GET', '/sys/projects.json');
+        self::assertSame(403, $this->httpStatus());
+        $this->client->request('GET', '/sys/projects.json?key=');
+        self::assertSame(403, $this->httpStatus());
+        $this->client->request('POST', '/sys/fetch_changesets', ['key' => '']);
+        self::assertSame(403, $this->httpStatus());
+        $this->client->request('GET', '/sys/projects.json?key[]='.self::KEY);
+        self::assertSame(403, $this->httpStatus());
+    }
+
     public function testProjectsCreateRepositoryAndFetch(): void
     {
         $this->client->request('GET', '/sys/projects.json?key='.self::KEY);

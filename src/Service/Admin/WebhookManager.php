@@ -11,6 +11,7 @@ use App\Entity\Webhook;
 use App\I18n\Localizer;
 use App\Security\Authorization;
 use App\Service\Settings;
+use App\Webhook\WebhookEndpointValidator;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -21,7 +22,7 @@ use Doctrine\ORM\EntityManagerInterface;
 final class WebhookManager
 {
     /** WHATWG "bad ports" (lib/webhook_endpoint_validator.rb) */
-    public const array BAD_PORTS = [1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080];
+    public const array BAD_PORTS = WebhookEndpointValidator::BAD_PORTS;
 
     /** @var array<string, list<string>> event types => actions (WebhookPayload.events) */
     public const array EVENTS = [
@@ -31,9 +32,6 @@ final class WebhookManager
         'version' => ['created', 'updated', 'deleted'],
         'wiki_page' => ['created', 'updated', 'deleted'],
     ];
-
-    /** @var list<string> hosts or IPs that are additionally blocked (Redmine's webhook_blocklist) */
-    public static array $blocklist = [];
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -171,85 +169,9 @@ final class WebhookManager
         $this->em->flush();
     }
 
-    /** WebhookEndpointValidator.safe_webhook_uri? */
+    /** WebhookEndpointValidator.safe_webhook_uri? (the checks of the delivery, App\Webhook\WebhookEndpointValidator) */
     public static function isSafeUrl(string $url): bool
     {
-        $parts = parse_url($url);
-        if (false === $parts || !isset($parts['scheme'], $parts['host'])) {
-            return false;
-        }
-        $scheme = strtolower($parts['scheme']);
-        if (!\in_array($scheme, ['http', 'https'], true)) {
-            return false;
-        }
-        $port = $parts['port'] ?? ('https' === $scheme ? 443 : 80);
-        if ($port < 1 || $port > 65535 || \in_array($port, self::BAD_PORTS, true)) {
-            return false;
-        }
-
-        return null !== self::validIps(trim($parts['host'], '[]'));
-    }
-
-    /** @return list<string>|null resolved IPs, null when the host is not allowed */
-    public static function validIps(string $host): ?array
-    {
-        if ('' === $host) {
-            return null;
-        }
-        foreach (self::$blocklist as $block) {
-            if (str_starts_with($block, '*.') ? preg_match('/(^|\.)'.preg_quote(substr($block, 2), '/').'$/i', $host) : 0 === strcasecmp($block, $host)) {
-                return null;
-            }
-        }
-        if (false !== filter_var($host, \FILTER_VALIDATE_IP)) {
-            $ips = [$host];
-        } else {
-            $ips = [];
-            $records = @dns_get_record($host, \DNS_A | \DNS_AAAA) ?: [];
-            foreach ($records as $r) {
-                if (isset($r['ip'])) {
-                    $ips[] = $r['ip'];
-                } elseif (isset($r['ipv6'])) {
-                    $ips[] = $r['ipv6'];
-                }
-            }
-            if ([] === $ips) {
-                $ips = @gethostbynamel($host) ?: [];
-            }
-        }
-        if ([] === $ips) {
-            return null;
-        }
-        foreach ($ips as $ip) {
-            if (!self::isAllowedIp($ip) || \in_array($ip, self::$blocklist, true)) {
-                return null;
-            }
-        }
-
-        return $ips;
-    }
-
-    private static function isAllowedIp(string $ip): bool
-    {
-        $bin = @inet_pton($ip);
-        if (false === $bin) {
-            return false;
-        }
-        if (4 === \strlen($bin)) {
-            $long = ip2long($ip);
-
-            return 0 !== $long
-                && ($long & 0xFF000000) !== 0x7F000000          // 127.0.0.0/8 loopback
-                && ($long & 0xFFFF0000) !== (int) 0xA9FE0000     // 169.254.0.0/16 link local
-                && ($long & 0xFFFFFF00) !== (int) 0xE0000000;    // 224.0.0.0/24 multicast
-        }
-        // IPv4-mapped IPv6
-        if (str_starts_with($bin, str_repeat("\0", 10)."\xff\xff")) {
-            return self::isAllowedIp((string) inet_ntop(substr($bin, 12)));
-        }
-
-        return $bin !== str_repeat("\0", 16)                    // ::
-            && $bin !== str_repeat("\0", 15)."\1"              // ::1
-            && !(0xFE === \ord($bin[0]) && 0x80 === (\ord($bin[1]) & 0xC0)); // fe80::/10
+        return (new WebhookEndpointValidator())->isSafe($url);
     }
 }

@@ -11,6 +11,7 @@ use App\Security\CurrentUser;
 use App\Service\IssueService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\Service\ResetInterface;
+use Symine\Kanban\Board\BoardAccess;
 use Symine\Kanban\Entity\Board;
 
 /**
@@ -26,11 +27,14 @@ final class CardRules implements ResetInterface
     private array $allowed = [];
     /** @var array<int, int>|null issues blocked by an open issue, as keys */
     private ?array $blocked = null;
+    /** @var array<string, bool> whether the user may change the board, by user and board */
+    private array $boardEditable = [];
 
     public function __construct(
         private readonly IssueService $issues,
         private readonly CurrentUser $currentUser,
         private readonly EntityManagerInterface $em,
+        private readonly BoardAccess $access,
     ) {
     }
 
@@ -38,6 +42,7 @@ final class CardRules implements ResetInterface
     {
         $this->allowed = [];
         $this->blocked = null;
+        $this->boardEditable = [];
     }
 
     /** @return list<int> ids of the statuses the user may give to the issue, the current one left out */
@@ -66,6 +71,21 @@ final class CardRules implements ResetInterface
         }
 
         return $this->allowed[$key];
+    }
+
+    /**
+     * Whether the user may give the card another place in the manual order of the board: that order is the
+     * board's, the same for everybody who sees it, so only those who may change the issue or the board set it.
+     */
+    public function mayReorder(Board $board, Issue $issue, ?User $user = null): bool
+    {
+        $user ??= $this->currentUser->get();
+        if (!$user->isLogged()) {
+            return false;
+        }
+
+        return $this->issues->isEditable($issue, $user)
+            || ($this->boardEditable[$user->id.':'.$board->id] ??= $this->access->canEdit($board, $user));
     }
 
     /** Issue#closable?, without loading the subtasks and relations of every card: most cards have neither */

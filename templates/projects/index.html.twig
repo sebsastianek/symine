@@ -41,7 +41,7 @@
 {% block sidebar %}
 {% if sidebar_queries|length > 0 %}
 <h3>{{ l('label_query_plural') }}</h3>
-<ul class="queries">{% for q in sidebar_queries %}<li><a class="query{% if query.id == q.id %} selected{% endif %}" data-disable-with="{{ q.name }}" href="{{ path('projects_index', {query_id: q.id}) }}">{{ q.name }}</a></li>
+<ul class="queries">{% for q in sidebar_queries %}<li><a class="query{% if query.id == q.id %} selected{% endif %}" data-disable-with="{{ q.name|e|e }}" href="{{ path('projects_index', {query_id: q.id}) }}">{{ q.name }}</a></li>
 {% endfor %}</ul>
 {% endif %}
 {% endblock %}

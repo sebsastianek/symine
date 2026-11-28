@@ -43,10 +43,30 @@ final class Installer
         $tool->createSchema($metadata);
     }
 
-    /** Admin account, anonymous user, builtin groups and builtin roles */
-    public function createInitialData(string $adminPassword = 'admin'): void
+    /**
+     * A random password for the admin account: 20 letters and digits (about 116 bits), without the ones that are
+     * easily misread (0/O, 1/l/I). Redmine's db/migrate/001_setup.rb creates admin/admin instead, which anybody
+     * who reaches a fresh install before its administrator can claim.
+     */
+    public function generatePassword(int $length = 20): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+        $password = '';
+        for ($i = 0; $i < $length; ++$i) {
+            $password .= $alphabet[random_int(0, \strlen($alphabet) - 1)];
+        }
+
+        return $password;
+    }
+
+    /**
+     * Admin account (with the given password, to be changed at the first login), anonymous user, builtin groups
+     * and builtin roles. Returns whether the admin account was created (false: it existed, its password is kept).
+     */
+    public function createInitialData(#[\SensitiveParameter] string $adminPassword): bool
     {
         $users = $this->em->getRepository(User::class);
+        $created = false;
         if (null === $users->findOneBy(['login' => 'admin'])) {
             $admin = new User();
             $admin->login = 'admin';
@@ -60,6 +80,7 @@ final class Installer
             $admin->setMail('admin@dummy.invalid'); // db/migrate/001_setup.rb
             $admin->hashedPassword = $this->hasher->hashPassword($admin, $adminPassword);
             $this->em->persist($admin);
+            $created = true;
         }
         if (null === $this->em->getRepository(AnonymousUser::class)->findOneBy([])) {
             $anon = new AnonymousUser();
@@ -86,6 +107,8 @@ final class Installer
             }
         }
         $this->em->flush();
+
+        return $created;
     }
 
     public function loadDefaultData(string $lang = 'en'): void

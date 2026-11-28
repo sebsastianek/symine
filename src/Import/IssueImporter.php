@@ -136,24 +136,27 @@ final class IssueImporter extends AbstractImporter
         return null;
     }
 
-    public function canManageCategories(Import $import): bool
+    /** In the project given (the one the issues are imported to), the import's project by default */
+    public function canManageCategories(Import $import, ?Project $project = null): bool
     {
-        return $this->auth->allowedTo('manage_categories', $this->project($import), $import->user);
+        return $this->auth->allowedTo('manage_categories', $project ?? $this->project($import), $import->user);
     }
 
-    public function canManageVersions(Import $import): bool
+    public function canManageVersions(Import $import, ?Project $project = null): bool
     {
-        return $this->auth->allowedTo('manage_versions', $this->project($import), $import->user);
+        return $this->auth->allowedTo('manage_versions', $project ?? $this->project($import), $import->user);
     }
 
-    public function createCategories(Import $import): bool
+    /** IssueImport#create_categories?: missing categories are created, if the user can manage them in the project */
+    public function createCategories(Import $import, ?Project $project = null): bool
     {
-        return $this->canManageCategories($import) && '1' === (string) ($this->mapping($import)['create_categories'] ?? '');
+        return $this->canManageCategories($import, $project) && '1' === (string) ($this->mapping($import)['create_categories'] ?? '');
     }
 
-    public function createVersions(Import $import): bool
+    /** IssueImport#create_versions?: missing versions are created, if the user can manage them in the project */
+    public function createVersions(Import $import, ?Project $project = null): bool
     {
-        return $this->canManageVersions($import) && '1' === (string) ($this->mapping($import)['create_versions'] ?? '');
+        return $this->canManageVersions($import, $project) && '1' === (string) ($this->mapping($import)['create_versions'] ?? '');
     }
 
     /** @return list<CustomField> */
@@ -213,13 +216,17 @@ final class IssueImporter extends AbstractImporter
             $issue->priority = $p;
         }
 
-        // project: the mapped project, if the user can add issues to it
+        // project: the mapped project, if the user can add issues to it and import issues into it
+        // (Project.allowed_to(user, :import_issues), which the mapping form offers)
         $projectId = (int) ($mapping['project_id'] ?? 0);
         $project = null;
         foreach ($this->projects->allowedTargetProjects($user) as $p) {
             if ($p->id === $projectId) {
                 $project = $p;
             }
+        }
+        if (null !== $project && !$this->auth->allowedTo('import_issues', $project, $user)) {
+            $project = null;
         }
         if (null === $project) {
             return [null, [$this->error('field_project', 'blank')]];
@@ -272,7 +279,7 @@ final class IssueImporter extends AbstractImporter
                     break;
                 }
             }
-            if (null === $category && $this->createCategories($import) && mb_strlen(trim($categoryName)) <= 60) {
+            if (null === $category && $this->createCategories($import, $issue->project) && mb_strlen(trim($categoryName)) <= 60) {
                 $category = new IssueCategory();
                 $category->project = $issue->project;
                 $category->name = trim($categoryName);
@@ -305,7 +312,7 @@ final class IssueImporter extends AbstractImporter
                     }
                 }
             }
-            if (null === $version && $this->createVersions($import) && mb_strlen(trim($versionName)) <= 60) {
+            if (null === $version && $this->createVersions($import, $issue->project) && mb_strlen(trim($versionName)) <= 60) {
                 $version = new Version();
                 $version->project = $issue->project;
                 $version->name = trim($versionName);

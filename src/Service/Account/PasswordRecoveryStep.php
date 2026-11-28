@@ -16,6 +16,8 @@ enum PasswordRecoveryStep
     case Locked;
     /** The user of this address cannot change their password (external authentication) */
     case Refused;
+    /** Too many requests from this IP or for this address (AccountRequestThrottle): no e-mail is sent */
+    case Throttled;
 
     // --- choosing the new password with the token of the e-mail ---
     /** Unknown token, or token of a user who is not active */

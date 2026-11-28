@@ -1,0 +1,38 @@
+# Rate limiters of the authentication entry points that the login_throttling of the "main" firewall (login form,
+# see security.yaml) does not cover. Redmine has no such limits. The state is kept in the cache.rate_limiter pool.
+framework:
+    rate_limiter:
+        # HTTP Basic login/password on the stateless API firewall (App\Security\HttpBasicThrottle): the same
+        # limits as the login form (10 attempts per 5 minutes per login and IP, 5 times more per IP)
+        http_basic_login:
+            policy: fixed_window
+            limit: 10
+            interval: '5 minutes'
+        http_basic_login_ip:
+            policy: fixed_window
+            limit: 50
+            interval: '5 minutes'
+        # wrong codes of the second login step, per user (App\Security\Twofa\TwofaCodeThrottle): a successful
+        # password entry gives 3 more tries (AccountController#twofa), not more codes than this per hour
+        twofa_code:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+        # lost password requests (App\Service\Account\AccountRequestThrottle), per IP and per e-mail address
+        lost_password_ip:
+            policy: sliding_window
+            limit: 20
+            interval: '1 hour'
+        lost_password_mail:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+        # registrations (App\Service\Account\AccountRequestThrottle), per IP and per e-mail address
+        registration_ip:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+        registration_mail:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'

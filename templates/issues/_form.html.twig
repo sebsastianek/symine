@@ -1,6 +1,6 @@
 {{ call_hook('view_issues_form_details_top', {issue: issue, form: null}) }}
 <input type="hidden" name="form_update_triggered_by" id="form_update_triggered_by" value="" autocomplete="off" />
-{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" autocomplete="off" />{% endif %}
+{% set back_url = validate_back_url(back_url) %}{% if back_url %}<input type="hidden" name="back_url" value="{{ back_url }}" autocomplete="off" />{% endif %}
 
 {% if 'is_private' in safe %}
 <p id="issue_is_private_wrap">

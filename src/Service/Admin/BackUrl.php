@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Admin;
 
+use App\Security\BackUrlValidator;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -13,14 +14,14 @@ use Symfony\Component\HttpFoundation\Request;
 final class BackUrl
 {
     /**
-     * The referer when it is a page of this site, null otherwise.
+     * The referer when it is a page of this site (BackUrlValidator), null otherwise.
      *
      * @param string|null $except part of a URL the referer must not contain (the page of what was just deleted)
      */
     public function localReferer(Request $request, ?string $except = null): ?string
     {
-        $referer = (string) $request->headers->get('referer');
-        if ('' === $referer || parse_url($referer, \PHP_URL_HOST) !== $request->getHost()) {
+        $referer = BackUrlValidator::referer($request);
+        if (null === $referer) {
             return null;
         }
         if (null !== $except && str_contains($referer, $except)) {

@@ -35,6 +35,7 @@ final class RegistrationForm
         private readonly Localizer $i18n,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
+        private readonly AccountRequestThrottle $throttle,
     ) {
     }
 
@@ -80,6 +81,10 @@ final class RegistrationForm
             $errors = $this->accounts->userErrors($user, true, true);
             $errors = array_merge($errors, $this->accounts->passwordErrors($user, $password, $confirmation));
             $errors = array_merge($errors, $this->accounts->customFieldErrors($fields, $cfValues));
+            if ([] === $errors && !$this->throttle->registration($request, (string) $user->getMail())) {
+                // no account, no e-mail: the form is shown again as it was submitted
+                return new RegistrationResult(RegistrationOutcome::Throttled, $user, $this->form($user, [], $fields, $cfValues)->view);
+            }
             if ([] === $errors) {
                 $this->accounts->setPassword($user, $password);
                 $mode = $this->settings->selfRegistration();

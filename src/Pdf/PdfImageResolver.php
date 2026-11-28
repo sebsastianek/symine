@@ -6,12 +6,14 @@ namespace App\Pdf;
 
 use App\Entity\Attachment;
 use App\Service\AttachmentService;
+use App\Service\Content\Attachments\AttachmentThumbnailer;
 
 /**
  * Images of formatted text in PDF exports (RDMPdfEncoding.attach + ITCPDF#get_image_filename):
  * an <img> is embedded when its src is the filename of one of the object's image attachments
  * (latest one wins), /attachments/download/:id/... or /attachments/thumbnail/:id/:size.
  * Other images (remote URLs, unknown files) are dropped: no file or network access from a PDF.
+ * So are images too large to be decoded safely (AttachmentThumbnailer::isDecodable), since TCPDF decodes them with GD.
  */
 final class PdfImageResolver
 {
@@ -73,6 +75,6 @@ final class PdfImageResolver
         }
         $file = $this->attachments->fullPath($found);
 
-        return is_file($file) && is_readable($file) ? $file : null;
+        return is_file($file) && is_readable($file) && AttachmentThumbnailer::isDecodable($file) ? $file : null;
     }
 }
